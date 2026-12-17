@@ -17,6 +17,7 @@ pub fn engine_path() -> PathBuf {
     sibling("lockdotd")
 }
 
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub fn ui_path() -> PathBuf {
     sibling("lockdot")
 }

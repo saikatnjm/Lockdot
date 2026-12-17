@@ -172,7 +172,7 @@ exe_paths = ["{fake_app}"]
         time.sleep(2.8)
         action("cancel")
         app3 = subprocess.Popen([fake_app, "60"])
-        check("relocked after app closed", wait_for(lambda: state(app3.pid) in ("T", "gone"), 3))
+        check("relocked after app closed", wait_for(lambda: state(app3.pid) in ("T", "Z", "gone"), 3))
         check("cancel closes the app", wait_for(lambda: app3.poll() is not None, 5))
 
         # 5. Lockout after 3 wrong tries.

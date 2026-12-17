@@ -74,13 +74,13 @@ mod imp {
     use windows::core::HSTRING;
 
     pub fn available() -> Option<String> {
-        let a = UserConsentVerifier::CheckAvailabilityAsync().ok()?.get().ok()?;
+        let a = UserConsentVerifier::CheckAvailabilityAsync().ok()?.join().ok()?;
         (a == UserConsentVerifierAvailability::Available).then(|| "Windows Hello".to_string())
     }
 
     pub fn verify(reason: &str) -> Result<bool, String> {
         let op = UserConsentVerifier::RequestVerificationAsync(&HSTRING::from(reason)).map_err(|e| e.to_string())?;
-        let r = op.get().map_err(|e| e.to_string())?;
+        let r = op.join().map_err(|e| e.to_string())?;
         Ok(r == UserConsentVerificationResult::Verified)
     }
 }
