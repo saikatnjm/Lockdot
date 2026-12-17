@@ -22,7 +22,7 @@ slint-build = "1.19.1"
 
 [package.metadata.deb]
 name = "lockdot"
-maintainer = "Saikat Roy <saikathub95@gmail.com>"
+maintainer = "Saikat Roy <335374153+saikatnjm@users.noreply.github.com>"
 copyright = "2026, Saikat Roy"
 license-file = ["../../LICENSE", "0"]
 extended-description = "Phone-style app lock for the Linux desktop: PIN, pattern, password or fingerprint. Tiny background engine, native UI, fully offline."
