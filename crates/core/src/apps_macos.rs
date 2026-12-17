@@ -18,10 +18,10 @@ pub fn discover() -> Vec<DiscoveredApp> {
         let Ok(rd) = std::fs::read_dir(&r) else { continue };
         for e in rd.flatten() {
             let p = e.path();
-            if p.extension().is_some_and(|x| x == "app") {
-                if let Some(a) = read_bundle(&p) {
-                    out.push(a);
-                }
+            if p.extension().is_some_and(|x| x == "app")
+                && let Some(a) = read_bundle(&p)
+            {
+                out.push(a);
             }
         }
     }

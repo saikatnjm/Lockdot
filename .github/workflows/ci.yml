@@ -80,13 +80,13 @@ jobs:
       - name: Install Rust
         run: |
           curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
-      # Full path: some images set no default PATH, so editing it would hide sh.
+      # Add cargo to PATH per step: some images set no default PATH, so $GITHUB_PATH would hide sh.
       - name: Build
-        run: '"$HOME/.cargo/bin/cargo" build --workspace --locked'
+        run: PATH="$HOME/.cargo/bin:$PATH" cargo build --workspace --locked
       - name: Unit tests
-        run: '"$HOME/.cargo/bin/cargo" test --workspace --locked'
+        run: PATH="$HOME/.cargo/bin:$PATH" cargo test --workspace --locked
       - name: End-to-end engine test
-        run: python3 tests/e2e.py target/debug/lockdotd
+        run: PATH="$HOME/.cargo/bin:$PATH" python3 tests/e2e.py target/debug/lockdotd
 
   ui:
     name: Headless UI test
