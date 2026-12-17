@@ -7,7 +7,8 @@ import { LineEdit, ScrollView, Palette } from "std-widgets.slint";
 
 component StatusCard inherits Rectangle {
     border-radius: 18px;
-    background: Ui.status-kind == 0 ? @linear-gradient(135deg, #4F46E5 0%, #7C3AED 100%)
+    property <color> fg: Ui.status-kind == 0 ? Theme.on-accent : white;
+    background: Ui.status-kind == 0 ? @linear-gradient(135deg, Theme.accent 0%, Theme.accent-end 100%)
         : Ui.status-kind == 1 ? @linear-gradient(135deg, #D97706 0%, #F59E0B 100%)
         : @linear-gradient(135deg, #B91C1C 0%, #DC2626 100%);
     min-height: 92px;
@@ -19,10 +20,10 @@ component StatusCard inherits Rectangle {
             height: 48px;
             y: (parent.height - self.height) / 2;
             border-radius: 14px;
-            background: #FFFFFF2E;
+            background: root.fg.with-alpha(0.16);
             Icon {
                 source: Ui.status-kind == 0 ? @image-url("icons/shield.svg") : Ui.status-kind == 1 ? @image-url("icons/pause.svg") : @image-url("icons/shield-off.svg");
-                tint: white;
+                tint: root.fg;
                 width: 26px;
                 height: 26px;
             }
@@ -31,18 +32,18 @@ component StatusCard inherits Rectangle {
             alignment: center;
             spacing: 2px;
             horizontal-stretch: 1;
-            Text { text: Ui.status-title; color: white; font-size: 17px; font-weight: 700; wrap: word-wrap; }
-            Text { text: Ui.status-detail; color: #FFFFFFD9; font-size: 12px; wrap: word-wrap; }
+            Text { text: Ui.status-title; color: root.fg; font-size: 17px; font-weight: 700; wrap: word-wrap; }
+            Text { text: Ui.status-detail; color: root.fg.with-alpha(0.85); font-size: 12px; wrap: word-wrap; }
         }
         Rectangle {
             y: (parent.height - self.height) / 2;
             height: 36px;
             width: lbl.preferred-width + 24px;
             border-radius: 18px;
-            background: sta.has-hover ? #FFFFFF40 : #FFFFFF2E;
+            background: sta.has-hover ? root.fg.with-alpha(0.25) : root.fg.with-alpha(0.16);
             lbl := Text {
                 text: Ui.status-kind == 0 ? "Lock all now" : Ui.status-kind == 1 ? "Resume" : "Turn on";
-                color: white;
+                color: root.fg;
                 font-size: 13px;
                 font-weight: 700;
             }
@@ -566,7 +567,7 @@ component DayChip inherits Rectangle {
     background: Ui.detail-days[index] ? Theme.accent : Theme.card2;
     Text {
         text: root.label;
-        color: Ui.detail-days[root.index] ? white : Theme.text;
+        color: Ui.detail-days[root.index] ? Theme.on-accent : Theme.text;
         font-weight: 700;
         font-size: 13px;
     }
@@ -722,6 +723,31 @@ export component MainWindow inherits Window {
                 }
             }
         }
+        Card {
+            Row {
+                title: "Own unlock method";
+                subtitle: Ui.detail-own-lock != "" ? "Own " + Ui.detail-own-lock + ". Your main one works too." : "Uses your main unlock method";
+                has-icon: true;
+                icon: @image-url("icons/key.svg");
+                HorizontalLayout {
+                    spacing: 10px;
+                    if Ui.detail-own-lock != "": LinkText {
+                        vertical-alignment: center;
+                        text: "Remove";
+                        font-size: 13px;
+                        clicked => { Ui.app-lock-remove(); }
+                    }
+                    Button {
+                        y: (parent.height - self.height) / 2;
+                        height: 34px;
+                        text: Ui.detail-own-lock != "" ? "Change" : "Set";
+                        primary: false;
+                        font-size: 13px;
+                        clicked => { Ui.app-lock-set(); }
+                    }
+                }
+            }
+        }
         if Ui.detail-error != "": Text { text: Ui.detail-error; color: Theme.danger; font-size: 13px; }
         Button {
             text: "Save";
@@ -736,7 +762,7 @@ export component MainWindow inherits Window {
             padding: 24px;
             spacing: 12px;
             alignment: center;
-            Text { text: "New unlock method"; color: Theme.text; font-size: 22px; font-weight: 700; horizontal-alignment: center; }
+            Text { text: Ui.change-title; color: Theme.text; font-size: 22px; font-weight: 700; horizontal-alignment: center; wrap: word-wrap; }
             Button { text: "PIN"; primary: false; has-icon: true; icon: @image-url("icons/dialpad.svg"); clicked => { Ui.change-choose("pin"); } }
             Button { text: "Pattern"; primary: false; has-icon: true; icon: @image-url("icons/pattern.svg"); clicked => { Ui.change-choose("pattern"); } }
             Button { text: "Password"; primary: false; has-icon: true; icon: @image-url("icons/text.svg"); clicked => { Ui.change-choose("password"); } }

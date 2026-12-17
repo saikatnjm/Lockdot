@@ -87,6 +87,18 @@ pub struct AppRule {
     /// Per-app override of the relock timer in minutes.
     #[serde(default)]
     pub relock_minutes: Option<u32>,
+    /// Its own PIN/pattern/password (the main secret works too).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lock: Option<AppLock>,
+}
+
+/// An app's own unlock method.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AppLock {
+    pub lock_type: LockType,
+    pub secret_hash: String,
+    #[serde(default)]
+    pub pin_length: u32,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -155,11 +167,20 @@ impl Config {
         let path = crate::paths::config_file();
         let tmp = path.with_extension("toml.tmp");
         let text = toml::to_string_pretty(self).map_err(std::io::Error::other)?;
-        std::fs::write(&tmp, text)?;
+        // Private from the first byte (never briefly readable by others).
+        let _ = std::fs::remove_file(&tmp);
+        let mut opts = std::fs::OpenOptions::new();
+        opts.write(true).create_new(true);
         #[cfg(unix)]
         {
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600))?;
+            use std::os::unix::fs::OpenOptionsExt;
+            opts.mode(0o600);
+        }
+        {
+            use std::io::Write;
+            let mut f = opts.open(&tmp)?;
+            f.write_all(text.as_bytes())?;
+            f.sync_all()?;
         }
         std::fs::rename(tmp, path)
     }
@@ -265,7 +286,7 @@ mod tests {
     use super::*;
 
     fn rule(id: &str) -> AppRule {
-        AppRule { id: id.into(), name: id.into(), icon: None, matcher: Matcher::default(), schedule: None, relock_minutes: None }
+        AppRule { id: id.into(), name: id.into(), icon: None, matcher: Matcher::default(), schedule: None, relock_minutes: None, lock: None }
     }
 
     #[test]

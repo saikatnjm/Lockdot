@@ -56,7 +56,7 @@ export component Button inherits Rectangle {
     border-radius: 12px;
     background: !root.enabled ? Theme.line
         : root.danger ? (ta.has-hover ? #B91C1C : Theme.danger)
-        : root.primary ? (ta.pressed ? #3730A3 : ta.has-hover ? Theme.accent-hover : Theme.accent)
+        : root.primary ? (ta.pressed ? Theme.accent-pressed : ta.has-hover ? Theme.accent-hover : Theme.accent)
         : (ta.has-hover ? Theme.hover : Theme.card2);
     border-width: root.primary || root.danger ? 0 : 1px;
     border-color: Theme.line;
@@ -71,14 +71,14 @@ export component Button inherits Rectangle {
             source: root.icon;
             width: 18px;
             height: 18px;
-            tint: (root.primary || root.danger) && root.enabled ? white : Theme.text;
+            tint: !root.enabled ? Theme.text : root.danger ? white : root.primary ? Theme.on-accent : Theme.text;
         }
         Text {
             text: root.text;
             vertical-alignment: center;
             font-size: root.font-size;
             font-weight: 600;
-            color: (root.primary || root.danger) && root.enabled ? white : (root.enabled ? Theme.text : Theme.sub);
+            color: !root.enabled ? Theme.sub : root.danger ? white : root.primary ? Theme.on-accent : Theme.text;
         }
     }
     ta := TouchArea {
@@ -257,14 +257,14 @@ export component Chip inherits Rectangle {
             source: root.icon;
             width: 16px;
             height: 16px;
-            tint: root.active ? white : Theme.sub;
+            tint: root.active ? Theme.on-accent : Theme.sub;
         }
         Text {
             text: root.text;
             vertical-alignment: center;
             font-size: 13px;
             font-weight: 600;
-            color: root.active ? white : Theme.text;
+            color: root.active ? Theme.on-accent : Theme.text;
         }
     }
     ta := TouchArea {

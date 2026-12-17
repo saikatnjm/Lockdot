@@ -11,13 +11,13 @@ export component LockWindow inherits Window {
     always-on-top: true;
     min-width: 420px;
     min-height: 720px;
-    background: @linear-gradient(160deg, #0B1020 0%, #1A1745 55%, #2E2A7A 100%);
+    background: @linear-gradient(160deg, #070806 0%, #10140C 55%, #1C2613 100%);
 
     in property <string> app-name: "App";
     in property <image> app-icon;
     in property <bool> has-icon;
     in property <string> letter: "A";
-    in property <color> tint: #6366F1;
+    in property <color> tint: #C8F542;
     in property <string> mode: "pin";
     in property <int> pin-length;
     in property <int> typed;
@@ -129,7 +129,7 @@ export component LockWindow inherits Window {
                         border-radius: 24px;
                         background: #FFFFFF14;
                         drop-shadow-blur: 30px;
-                        drop-shadow-color: #6366F166;
+                        drop-shadow-color: #C8F54240;
                         AppIcon {
                             icon: root.app-icon;
                             has-icon: root.has-icon;
@@ -264,8 +264,8 @@ export component LockWindow inherits Window {
                     Rectangle {
                         height: 44px;
                         border-radius: 12px;
-                        background: rta.has-hover ? #4338CA : #4F46E5;
-                        Text { text: "Reset and unlock"; color: white; font-weight: 600; }
+                        background: rta.has-hover ? #D9FB7A : #C8F542;
+                        Text { text: "Reset and unlock"; color: #0B0D06; font-weight: 600; }
                         rta := TouchArea {
                             mouse-cursor: pointer;
                             clicked => { root.recover(); }

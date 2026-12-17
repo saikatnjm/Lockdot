@@ -591,6 +591,14 @@ impl Engine {
     // ---------- secrets ----------
 
     /// Check a secret with lockout handling. Returns the Verified reply.
+    /// The shared own unlock method of every app in a lock screen, if they have one.
+    fn group_lock(&self, g: u64) -> Option<lockdot_core::config::AppLock> {
+        let group = self.groups.get(&g)?;
+        let mut locks = group.apps.iter().map(|a| self.cfg.app(a).and_then(|r| r.lock.clone()));
+        let first = locks.next()??;
+        locks.all(|l| l.as_ref() == Some(&first)).then_some(first)
+    }
+
     fn check_secret(&mut self, secret: &str, recovery: bool) -> (bool, Response) {
         let wait = self.lockout_left();
         if wait > 0 {
@@ -757,6 +765,7 @@ impl Engine {
                 Response::Ok
             }
             Request::PromptHello { prompt } => {
+                let own = self.group_lock(prompt);
                 let Some(group) = self.groups.get(&prompt) else {
                     return Some(Response::Close);
                 };
@@ -770,15 +779,24 @@ impl Engine {
                 Response::PromptInfo {
                     app_name: names.join(", "),
                     app_icon: icon,
-                    lock_type: self.cfg.lock_type,
-                    pin_length: self.cfg.pin_length,
+                    lock_type: own.as_ref().map(|l| l.lock_type).unwrap_or(self.cfg.lock_type),
+                    pin_length: own.as_ref().map(|l| l.pin_length).unwrap_or(self.cfg.pin_length),
                     biometric,
                     attempts_left: self.attempts_left(),
                     wait_secs: self.lockout_left(),
                 }
             }
             Request::Verify { prompt, secret } => {
-                let (ok, resp) = self.check_secret(&secret, false);
+                // The app's own secret, or the main one.
+                let own_ok = self.lockout_left() == 0
+                    && prompt.and_then(|g| self.group_lock(g)).is_some_and(|l| secret::verify(&secret, &l.secret_hash));
+                let (ok, resp) = if own_ok {
+                    self.failed = 0;
+                    self.lockout_level = 0;
+                    (true, Response::Verified { ok: true, attempts_left: self.cfg.security.max_attempts, wait_secs: 0 })
+                } else {
+                    self.check_secret(&secret, false)
+                };
                 if ok
                     && let Some(g) = prompt {
                         // Reply first so the lock screen closes cleanly, then resume.

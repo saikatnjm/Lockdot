@@ -158,6 +158,7 @@ def main():
     os.environ.update({k: env[k] for k in ("LOCKDOT_SOCKET", "FAKE_ACTION_FILE", "FAKE_LOG")})
     os.makedirs(env["LOCKDOT_CONFIG_DIR"])
     h = subprocess.check_output([engine, "hash", "2468"], env=env, text=True).strip()
+    own = subprocess.check_output([engine, "hash", "1357"], env=env, text=True).strip()
     with open(os.path.join(env["LOCKDOT_CONFIG_DIR"], "config.toml"), "w") as f:
         f.write(f'''version = 1
 lock_type = "pin"
@@ -194,6 +195,10 @@ name = "Fake App"
 [apps.matcher]
 exe_paths = [{toml_str(fake)}]
 exe_names = [{toml_str("fakeapp" + EXE)}]
+[apps.lock]
+lock_type = "pin"
+secret_hash = {toml_str(own)}
+pin_length = 4
 ''')
     results = []
     def check(name, ok):
@@ -306,6 +311,14 @@ exe_names = [{toml_str("fakeapp" + EXE)}]
         time.sleep(1.5)
         a5 = app()
         check("frozen again after resume", wait_for(a5.frozen, 4))
+
+        # 10. An app's own PIN opens that app only; the main PIN still works.
+        r = rpc(sock, {"t": "verify", "prompt": None, "secret": "1357"})
+        check("app's own PIN does not open settings", r and r.get("ok") is False)
+        r = rpc(sock, {"t": "verify", "prompt": last_prompt(), "secret": "1357"})
+        check("app's own PIN unlocks that app", r and r.get("ok") is True and wait_for(a5.running, 4))
+        rpc(sock, {"t": "lock_all"})
+        check("locked again for quit test", wait_for(a5.frozen, 4))
         r = rpc(sock, {"t": "quit", "secret": "0000"})
         check("quit refused with wrong PIN", r and r.get("ok") is False)
         r = rpc(sock, {"t": "quit", "secret": "2468"})

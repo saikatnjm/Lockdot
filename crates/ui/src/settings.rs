@@ -28,6 +28,7 @@ pub enum After {
     Profile,
     ChangeSecret,
     NewRecovery,
+    AppLock,
 }
 
 #[derive(Clone, PartialEq)]
@@ -50,6 +51,10 @@ struct State {
     pending_profile: Option<String>,
     /// The gate was opened from the main page, so Back returns there.
     gate_return: bool,
+    /// The change sheet sets this app's own unlock method instead of the main one.
+    change_target: Option<String>,
+    /// App waiting for the gate before its own unlock method can be set.
+    pending_app: Option<String>,
     detail_id: Option<String>,
     wait_until: Option<Instant>,
     local_failed: u32,
@@ -88,6 +93,8 @@ pub fn run(after: After) -> Result<(), slint::PlatformError> {
         after,
         pending_profile: None,
         gate_return: false,
+        change_target: None,
+        pending_app: None,
         detail_id: None,
         wait_until: None,
         local_failed: 0,
@@ -243,6 +250,7 @@ fn open_gate(ui: &MainWindow, st: &St, after: After) {
         After::Profile => format!("Enter your {what} to switch profile"),
         After::ChangeSecret => format!("Enter your current {what} to change it"),
         After::NewRecovery => format!("Enter your {what} to make a new recovery code"),
+        After::AppLock => format!("Enter your {what} to set an app's own unlock"),
     };
     begin_entry(ui, st, Flow::Gate, "Lockdot is locked", &sub);
     let g = ui.global::<Ui>();
@@ -318,6 +326,11 @@ fn submit(ui: &MainWindow, st: &St) {
         Flow::SetupConfirm(t, first) | Flow::ChangeConfirm(t, first) => {
             if secret != first {
                 entry_error(ui, st, "That didn't match. Try again.");
+                return;
+            }
+            let target = if is_setup { None } else { st.borrow_mut().change_target.take() };
+            if let Some(id) = target {
+                save_app_lock(ui, st, &id, t, &secret);
                 return;
             }
             {
@@ -406,6 +419,12 @@ fn gate_passed(ui: &MainWindow, st: &St) {
             g.set_sheet("change".into());
         }
         After::NewRecovery => new_recovery(ui, st),
+        After::AppLock => {
+            let pending = st.borrow_mut().pending_app.take();
+            if let Some(id) = pending {
+                start_app_lock(ui, st, &id);
+            }
+        }
     }
     refresh(ui, st);
 }
@@ -545,6 +564,7 @@ fn find_rule(st: &St, id: &str) -> Option<lockdot_core::config::AppRule> {
             if let Some(old) = s.cfg.app(id) {
                 r.schedule = old.schedule.clone();
                 r.relock_minutes = old.relock_minutes;
+                r.lock = old.lock.clone();
             }
             r
         })
@@ -656,7 +676,7 @@ fn refresh_activity(ui: &MainWindow) {
 
 fn describe(kind: &str) -> (&'static str, Image, slint::Color) {
     let c = |r, g, b| slint::Color::from_rgb_u8(r, g, b);
-    let accent = c(79, 70, 229);
+    let accent = c(101, 163, 13);
     let red = c(220, 38, 38);
     let green = c(22, 163, 74);
     let grey = c(107, 114, 128);
@@ -888,6 +908,7 @@ fn wire(ui: &MainWindow, st: &St) {
         let rl = rule.and_then(|r| r.relock_minutes);
         g.set_detail_relock(DETAIL_RELOCK.iter().position(|v| *v == rl).unwrap_or(0) as i32);
         g.set_detail_error("".into());
+        g.set_detail_own_lock(rule.and_then(|r| r.lock.as_ref()).map(|l| lock_name(l.lock_type)).unwrap_or("").into());
         drop(s);
         st.borrow_mut().detail_id = Some(id.to_string());
         g.set_detail_open(true);
@@ -986,7 +1007,28 @@ fn wire(ui: &MainWindow, st: &St) {
         };
         save(&ui, st);
     });
+    cb!(on_app_lock_set, |ui, st| {
+        let Some(id) = st.borrow().detail_id.clone() else { return };
+        ui.global::<Ui>().set_detail_open(false);
+        if st.borrow().session_secret.is_none() {
+            st.borrow_mut().pending_app = Some(id);
+            open_gate(&ui, st, After::AppLock);
+            return;
+        }
+        start_app_lock(&ui, st, &id);
+    });
+    cb!(on_app_lock_remove, |ui, st| {
+        let Some(id) = st.borrow().detail_id.clone() else { return };
+        if let Some(r) = st.borrow_mut().cfg.apps.iter_mut().find(|a| a.id == id) {
+            r.lock = None;
+        }
+        save(&ui, st);
+        ui.global::<Ui>().set_detail_own_lock("".into());
+        toast(&ui, st, "It uses your main unlock method again");
+    });
     cb!(on_change_secret, |ui, st| {
+        st.borrow_mut().change_target = None;
+        ui.global::<Ui>().set_change_title("New unlock method".into());
         if st.borrow().session_secret.is_none() {
             open_gate(&ui, st, After::ChangeSecret);
             return;
@@ -1085,6 +1127,50 @@ fn wire(ui: &MainWindow, st: &St) {
         refresh(&ui, st);
         sync_settings(&ui, st);
     });
+}
+
+fn lock_name(t: LockType) -> &'static str {
+    match t {
+        LockType::Pin => "PIN",
+        LockType::Pattern => "pattern",
+        LockType::Password => "password",
+    }
+}
+
+/// Open the change sheet for one app's own unlock method.
+fn start_app_lock(ui: &MainWindow, st: &St, id: &str) {
+    let name = find_rule(st, id).map(|r| r.name).unwrap_or_else(|| id.to_string());
+    st.borrow_mut().change_target = Some(id.to_string());
+    let g = ui.global::<Ui>();
+    g.set_change_title(format!("Unlock method for {name}").into());
+    g.set_change_step(0);
+    g.set_sheet("change".into());
+}
+
+fn save_app_lock(ui: &MainWindow, st: &St, id: &str, t: LockType, secret: &str) {
+    let Some(mut rule) = find_rule(st, id) else { return };
+    rule.lock = Some(lockdot_core::config::AppLock {
+        lock_type: t,
+        secret_hash: secret::hash(secret),
+        pin_length: if t == LockType::Pin { secret.len() as u32 } else { 0 },
+    });
+    let name = rule.name.clone();
+    {
+        let mut s = st.borrow_mut();
+        let locked = s.cfg.is_app_locked_in_profile(id);
+        let lock = rule.lock.clone();
+        s.cfg.set_app_locked(rule, locked);
+        if let Some(r) = s.cfg.apps.iter_mut().find(|a| a.id == id) {
+            r.lock = lock;
+        }
+    }
+    save(ui, st);
+    audit::log("settings", Some(&name), Some("own unlock method set"));
+    let g = ui.global::<Ui>();
+    g.set_sheet("".into());
+    g.set_change_title("New unlock method".into());
+    toast(ui, st, &format!("{name} now has its own {}", lock_name(t)));
+    rebuild_apps(ui, st);
 }
 
 fn new_recovery(ui: &MainWindow, st: &St) {

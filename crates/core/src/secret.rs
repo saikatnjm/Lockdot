@@ -31,10 +31,12 @@ impl LockType {
     }
 }
 
-/// Moderate parameters (~8 MiB, 3 passes) keep the engine small. Brute
-/// force is stopped by the growing wrong-attempt lockout, not hash cost alone.
+/// The memory is used only for a moment while checking, then given back.
+/// Online guessing is also stopped by the growing wrong-try lockout.
 fn hasher() -> Argon2<'static> {
-    let params = Params::new(8 * 1024, 3, 1, None).expect("valid argon2 params");
+    // OWASP minimum for Argon2id: 19 MiB, 2 passes. Old hashes keep their own
+    // parameters (stored in the hash), so they still verify.
+    let params = Params::new(19 * 1024, 2, 1, None).expect("valid argon2 params");
     Argon2::new(Algorithm::Argon2id, Version::V0x13, params)
 }
 

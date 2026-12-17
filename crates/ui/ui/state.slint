@@ -76,6 +76,8 @@ export global Ui {
     in-out property <string> detail-to: "17:00";
     in-out property <int> detail-relock: 0;
     in-out property <string> detail-error;
+    // The app's own unlock method ("" = uses the main one).
+    in-out property <string> detail-own-lock;
 
     // Security
     in-out property <string> lock-type-name: "PIN";
@@ -95,6 +97,7 @@ export global Ui {
     // Sheets: "" | "change" | "recovery"
     in-out property <string> sheet;
     in-out property <int> change-step: 0;
+    in-out property <string> change-title: "New unlock method";
 
     // Activity
     in-out property <[ActivityItem]> activity;
@@ -128,6 +131,8 @@ export global Ui {
     callback set-theme(int);
     callback change-secret();
     callback change-choose(string);
+    callback app-lock-set();
+    callback app-lock-remove();
     callback new-recovery();
     callback pause(int);
     callback start-engine();

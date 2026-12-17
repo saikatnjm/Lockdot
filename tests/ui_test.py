@@ -313,6 +313,41 @@ def scenario_lock_screen(fake):
         finally:
             sb.close()
 
+def scenario_app_own_lock():
+    sb = Sandbox("own-lock")
+    sb.configure()
+    sb.start_engine()
+    try:
+        code, out = sb.run_ui("""
+expect Lockdot is locked
+type 2468
+wait 600
+expect Apps
+tap Fake App
+wait 300
+expect Own unlock method
+expect Uses your main unlock method
+shot 01-detail
+tap Set
+wait 200
+expect Unlock method for Fake App
+tap PIN
+wait 200
+type 1357
+key Return
+wait 300
+type 1357
+key Return
+wait 600
+expect Fake App now has its own PIN
+shot 02-own-pin
+""")
+        check("app detail: set its own PIN", code == 0, out)
+        cfg = open(os.path.join(sb.env["LOCKDOT_CONFIG_DIR"], "config.toml")).read()
+        check("own PIN saved in config", "[apps.lock]" in cfg and 'lock_type = "pin"' in cfg.split("[apps.lock]")[-1], cfg[-400:])
+    finally:
+        sb.close()
+
 def main():
     tmp = tempfile.mkdtemp(prefix="lockdot-ui-fake-")
     fake = build_fake_app(tmp)
@@ -321,6 +356,7 @@ def main():
     scenario_gate_and_settings()
     scenario_gate_actions_need_pin()
     scenario_lock_screen(fake)
+    scenario_app_own_lock()
     shutil.rmtree(tmp, ignore_errors=True)
     failed = [n for n, ok in results if not ok]
     print(f"\n{len(results) - len(failed)}/{len(results)} passed. Screenshots: {SHOTS}")

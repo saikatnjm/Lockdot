@@ -68,7 +68,7 @@ fn main() {
         }
         "--help" | "-h" | "help" => {
             println!(
-                "Lockdot {} — phone-style app lock\n\n  lockdot              open Lockdot\n  lockdot lock-all     lock every open locked app now\n  lockdot status       show protection status\n  lockdot quit         stop protection (asks for your PIN)\n  lockdot --version    version and credits",
+                "Lockdot {} — phone-style app lock\n\n  lockdot              open Lockdot\n  lockdot lock-all     lock every open locked app now\n  lockdot resume       turn protection back on after a pause\n  lockdot status       show protection status\n  lockdot quit         stop protection (asks for your PIN)\n  lockdot --version    version and credits",
                 lockdot_core::VERSION
             );
             Ok(())
@@ -76,6 +76,16 @@ fn main() {
         "lock-all" => {
             match ipc::request(&Request::LockAll) {
                 Ok(Response::Ok) => println!("Locked."),
+                _ => {
+                    eprintln!("Lockdot engine is not running.");
+                    std::process::exit(1);
+                }
+            }
+            Ok(())
+        }
+        "resume" => {
+            match ipc::request(&Request::Pause { secret: String::new(), minutes: 0 }) {
+                Ok(Response::Verified { ok: true, .. }) => println!("Protection is on."),
                 _ => {
                     eprintln!("Lockdot engine is not running.");
                     std::process::exit(1);

@@ -113,6 +113,7 @@ impl DiscoveredApp {
             matcher: self.matcher.clone(),
             schedule: None,
             relock_minutes: None,
+            lock: None,
         }
     }
 }

@@ -21,7 +21,8 @@ pub struct LockTray {
 fn icon(active: bool) -> ksni::Icon {
     let (w, h) = (32i32, 32i32);
     let mut data = vec![0u8; (w * h * 4) as usize];
-    let tile: [u8; 3] = if active { [0x4F, 0x46, 0xE5] } else { [0x80, 0x80, 0x88] };
+    let tile: [u8; 3] = if active { [0xC8, 0xF5, 0x42] } else { [0x80, 0x80, 0x88] };
+    let dot: [u8; 3] = if active { [0x0B, 0x0D, 0x06] } else { [0xFF, 0xFF, 0xFF] };
     for y in 0..h {
         for x in 0..w {
             let i = ((y * w + x) * 4) as usize;
@@ -37,7 +38,7 @@ fn icon(active: bool) -> ksni::Icon {
                     let (ox, oy) = (9 + gx * 7, 9 + gy * 7);
                     let (ddx, ddy) = ((x - ox) as f32, (y - oy) as f32);
                     if ddx * ddx + ddy * ddy <= 5.0 {
-                        px = [0xFF, 0xFF, 0xFF, 0xFF];
+                        px = [0xFF, dot[0], dot[1], dot[2]];
                     }
                 }
             }

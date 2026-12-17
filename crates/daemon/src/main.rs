@@ -1,6 +1,8 @@
 //! lockdotd — the Lockdot background protection engine.
 //! Tiny and event-driven: watches new processes, freezes locked apps and
 //! opens the lock screen. All settings and logs stay on this computer.
+// The tray and strict-mode helper exist only on Linux; elsewhere their types sit unused.
+#![cfg_attr(not(target_os = "linux"), allow(dead_code))]
 
 mod bio;
 mod camera;

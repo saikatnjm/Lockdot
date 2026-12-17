@@ -6,6 +6,15 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+- Give any app its own PIN, pattern or password. Your main one still works.
+- `lockdot resume` turns protection back on after a pause.
+- Lime brand colours in the app, logo and tray icon (light and dark).
+
+### Security
+- Settings are written private (owner-only) from the first byte.
+- Stronger PIN hashing: Argon2id at 19 MiB, 2 passes (OWASP minimum). Old hashes still work.
+
 ### Changed
 - Smaller, lighter UI: software rendering only, no OpenGL stack.
 - Keyboard works everywhere a PIN is asked (digits, Backspace, Enter, Escape).
