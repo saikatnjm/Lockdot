@@ -74,6 +74,9 @@ pub enum Response {
         biometric: Option<String>,
         attempts_left: u32,
         wait_secs: u32,
+        /// Start behind a fake "not responding" box.
+        #[serde(default)]
+        decoy: bool,
     },
     Verified { ok: bool, attempts_left: u32, wait_secs: u32 },
     /// Pushed to a lock screen: the app was unlocked (e.g. by fingerprint). Close.

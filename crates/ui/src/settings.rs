@@ -715,6 +715,7 @@ fn sync_settings(ui: &MainWindow, st: &St) {
     g.set_close_on_relock(c.relock.close_on_relock);
     g.set_attempts_index(ATTEMPTS.iter().position(|m| *m == c.security.max_attempts).unwrap_or(1) as i32);
     g.set_intruder(c.security.intruder_photo);
+    g.set_decoy(c.security.decoy);
     g.set_protect_settings(c.security.protect_settings);
     g.set_start_on_login(c.start_on_login);
 }
@@ -972,6 +973,7 @@ fn wire(ui: &MainWindow, st: &St) {
                 "relock_screen" => s.cfg.relock.on_screen_lock = v,
                 "close_on_relock" => s.cfg.relock.close_on_relock = v,
                 "intruder" => s.cfg.security.intruder_photo = v,
+                "decoy" => s.cfg.security.decoy = v,
                 "protect_settings" => s.cfg.security.protect_settings = v,
                 "start_on_login" => s.cfg.start_on_login = v,
                 _ => {}

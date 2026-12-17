@@ -784,6 +784,7 @@ impl Engine {
                     biometric,
                     attempts_left: self.attempts_left(),
                     wait_secs: self.lockout_left(),
+                    decoy: self.cfg.security.decoy,
                 }
             }
             Request::Verify { prompt, secret } => {

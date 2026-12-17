@@ -119,6 +119,8 @@ impl Platform for Headless {
         let mut next_at = Instant::now() + Duration::from_millis(400);
         let mut failed = 0;
         let win = self.window.clone();
+        // `press <label>` holds the pointer down until `release` (long-press tests).
+        let mut held: Option<LogicalPosition> = None;
         loop {
             slint::platform::update_timers_and_animations();
             while let Ok(job) = self.rx.borrow().try_recv() {
@@ -165,6 +167,26 @@ impl Platform for Headless {
                             None => false,
                         }
                     }
+                    "press" => {
+                        let (label, n) = split_n(rest);
+                        match pick(label, n, w as f32, h as f32) {
+                            Some((x, y)) => {
+                                let position = LogicalPosition::new(x, y);
+                                win.dispatch_event(WindowEvent::PointerMoved { position });
+                                win.dispatch_event(WindowEvent::PointerPressed { position, button: PointerEventButton::Left });
+                                held = Some(position);
+                                true
+                            }
+                            None => false,
+                        }
+                    }
+                    "release" => match held.take() {
+                        Some(position) => {
+                            win.dispatch_event(WindowEvent::PointerReleased { position, button: PointerEventButton::Left });
+                            true
+                        }
+                        None => false,
+                    },
                     "drag" => {
                         let pts: Vec<(f32, f32)> = rest
                             .split_whitespace()

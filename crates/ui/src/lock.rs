@@ -29,7 +29,7 @@ pub fn run(id: u64) -> Result<(), slint::PlatformError> {
     let mut conn = Conn::connect().map_err(ui_error)?;
     conn.send(&Request::PromptHello { prompt: id }).map_err(ui_error)?;
     let info = conn.recv::<Response>().map_err(ui_error)?;
-    let Some(Response::PromptInfo { app_name, app_icon, lock_type, pin_length, biometric, attempts_left: _, wait_secs }) = info else {
+    let Some(Response::PromptInfo { app_name, app_icon, lock_type, pin_length, biometric, attempts_left: _, wait_secs, decoy }) = info else {
         return Ok(()); // nothing to unlock any more
     };
 
@@ -47,6 +47,7 @@ pub fn run(id: u64) -> Result<(), slint::PlatformError> {
     ui.set_pin_length(pin_length as i32);
     ui.set_show_bio(biometric.is_some());
     ui.set_bio_name(biometric.clone().unwrap_or_default().into());
+    ui.set_decoy(decoy);
 
     let state = Rc::new(RefCell::new(State {
         id,
@@ -128,6 +129,9 @@ pub fn run(id: u64) -> Result<(), slint::PlatformError> {
         let submit = submit.clone();
         ui.on_digit(move |d: SharedString| {
             let Some(ui) = weak.upgrade() else { return };
+            if ui.get_decoy() {
+                return;
+            }
             let mut s = st.borrow_mut();
             if s.busy || s.wait_until.is_some() || s.pin.len() >= 12 {
                 return;
@@ -265,11 +269,19 @@ pub fn run(id: u64) -> Result<(), slint::PlatformError> {
         let bio = Rc::new(bio);
         let b2 = bio.clone();
         ui.on_bio(move || b2());
-        if biometric.is_some() && wait_secs == 0 {
+        let auto = biometric.is_some() && wait_secs == 0;
+        if auto && !decoy {
             // Like a phone: the fingerprint reader is ready right away.
             let b3 = bio.clone();
             slint::Timer::single_shot(Duration::from_millis(300), move || b3());
         }
+        // Behind the decoy, the reader starts once the real lock screen shows.
+        let b4 = bio.clone();
+        ui.on_reveal(move || {
+            if auto {
+                b4();
+            }
+        });
     }
     {
         let weak = ui.as_weak();

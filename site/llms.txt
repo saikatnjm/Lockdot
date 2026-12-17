@@ -11,6 +11,7 @@
 - Schedules: Lock an app only at set times and days
 - Relock: On app exit, after a timer, per-app timer, on screen lock
 - Intruder photo: Webcam photo after wrong tries, kept on your computer
+- Decoy screen: Optional fake "not responding" box; press and hold its title to unlock
 - Profiles: Personal, Work, Guest (Guest locks everything)
 - Lock all now: One click or keyboard shortcut
 - Forgot PIN: Recovery code from setup, right on the lock screen

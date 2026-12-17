@@ -313,6 +313,34 @@ def scenario_lock_screen(fake):
         finally:
             sb.close()
 
+def scenario_decoy(fake):
+    for name, steps, want_run in [
+        # The decoy hides the PIN pad; digits typed behind it do nothing; hold the title to reveal.
+        ("reveal", "expect Decoy title\nshot 01-decoy\ntype 2468\nwait 400\nexpect Decoy title\n"
+                   "press Decoy title\nwait 1500\nrelease\nwait 300\nabsent Decoy title\nshot 02-revealed\ntype 2468\nwait 400", True),
+        # "Close app" works like Cancel: a just-started app is closed.
+        ("close", "expect Decoy title\ntap Close app\nwait 400", False),
+    ]:
+        sb = Sandbox(f"decoy-{name}")
+        sb.configure(fake=fake)
+        path = os.path.join(sb.env["LOCKDOT_CONFIG_DIR"], "config.toml")
+        cfg = open(path).read().replace("biometrics = false", "biometrics = false\ndecoy = true")
+        open(path, "w").write(cfg)
+        sb.env["LOCKDOT_PROMPT_SCRIPT"] = sb.script("p.txt", f"wait 500\n{steps}\n")
+        sb.start_engine()
+        try:
+            app = App(fake, sb.tmp)
+            frozen = wait_for(app.frozen, 5)
+            if want_run:
+                ok = frozen and wait_for(app.running, 25)
+                check("decoy: hides the lock, digits ignored, hold title reveals it", ok, open(os.path.join(sb.tmp, "engine.log")).read()[-600:])
+            else:
+                ok = frozen and wait_for(lambda: not app.alive(), 25)
+                check("decoy: Close app closes a just-started app", ok, open(os.path.join(sb.tmp, "engine.log")).read()[-600:])
+            app.kill()
+        finally:
+            sb.close()
+
 def scenario_app_own_lock():
     sb = Sandbox("own-lock")
     sb.configure()
@@ -357,6 +385,7 @@ def main():
     scenario_gate_actions_need_pin()
     scenario_lock_screen(fake)
     scenario_app_own_lock()
+    scenario_decoy(fake)
     shutil.rmtree(tmp, ignore_errors=True)
     failed = [n for n, ok in results if not ok]
     print(f"\n{len(results) - len(failed)}/{len(results)} passed. Screenshots: {SHOTS}")

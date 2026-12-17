@@ -9,6 +9,7 @@ All notable changes are listed here. The format follows
 ### Added
 - Give any app its own PIN, pattern or password. Your main one still works.
 - `lockdot resume` turns protection back on after a pause.
+- Decoy screen (optional): locked apps first show a fake "not responding" box. Press and hold its title to unlock.
 - Lime brand colours in the app, logo and tray icon (light and dark).
 
 ### Security

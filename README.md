@@ -14,6 +14,7 @@ Website: https://saikatnjm.github.io/Lockdot/
 
 - Unlock with PIN, Android-style 3x3 pattern, password, fingerprint (fprintd on Linux), Windows Hello or Touch ID.
 - Per-app unlock method: give any app its own PIN, pattern or password. Your main one still opens it too.
+- Decoy screen (optional): a locked app first shows a fake "not responding" box. Press and hold its title to reach the lock screen.
 - Re-lock when the app closes, after X minutes, or when the screen locks or the computer sleeps. Option to close the app instead of freezing it.
 - Profiles: Personal, Work and Guest (Guest locks every app you chose in any profile, for lending your computer). Switch from the tray.
 - Schedules: lock some apps only at certain times.

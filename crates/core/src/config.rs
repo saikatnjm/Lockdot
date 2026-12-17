@@ -46,11 +46,13 @@ pub struct Security {
     pub protect_settings: bool,
     /// Use fingerprint / Windows Hello / Touch ID when available.
     pub biometrics: bool,
+    /// Show a fake "not responding" box first; press and hold its title to unlock.
+    pub decoy: bool,
 }
 
 impl Default for Security {
     fn default() -> Self {
-        Self { max_attempts: 5, lockout_seconds: 30, intruder_photo: false, protect_settings: true, biometrics: true }
+        Self { max_attempts: 5, lockout_seconds: 30, intruder_photo: false, protect_settings: true, biometrics: true, decoy: false }
     }
 }
 

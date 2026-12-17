@@ -278,6 +278,20 @@ component SecurityTab inherits ScrollView {
                 Divider { }
                 Row {
                     tappable: true;
+                    tapped => { tgd.flip(); }
+                    title: "Decoy screen";
+                    subtitle: "Locked apps first look frozen. Press and hold the title to unlock.";
+                    has-icon: true;
+                    icon: @image-url("icons/shield.svg");
+                    tgd := Toggle {
+                        y: (parent.height - self.height) / 2;
+                        checked: Ui.decoy;
+                        toggled(v) => { Ui.setting-bool("decoy", v); }
+                    }
+                }
+                Divider { }
+                Row {
+                    tappable: true;
                     tapped => { tg7.flip(); }
                     title: "Start when I log in";
                     has-icon: true;
