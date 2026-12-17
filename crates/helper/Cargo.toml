@@ -1,0 +1,11 @@
+[package]
+name = "lockdot-helper"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "Optional Linux root helper for Lockdot (fanotify exec blocking)"
+[[bin]]
+name = "lockdot-helper"
+path = "src/main.rs"

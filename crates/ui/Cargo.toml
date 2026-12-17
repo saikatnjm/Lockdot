@@ -1,0 +1,19 @@
+[package]
+name = "lockdot"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "Lockdot: phone-style app lock for desktop"
+build = "build.rs"
+[[bin]]
+name = "lockdot"
+path = "src/main.rs"
+
+[dependencies]
+lockdot-core = { version = "0.1.0", path = "../core" }
+slint = "1.19.1"
+
+[build-dependencies]
+slint-build = "1.19.1"

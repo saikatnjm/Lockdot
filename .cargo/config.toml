@@ -1,0 +1,11 @@
+[build]
+# Very gentle on this machine (it restarted under load once): 1 compiler at a time.
+jobs = 1
+
+[profile.dev]
+debug = 0          # no debug info: far less RAM and disk while compiling
+incremental = true
+
+[profile.dev.package."*"]
+opt-level = 0
+debug = 0
