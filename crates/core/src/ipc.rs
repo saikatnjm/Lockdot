@@ -33,6 +33,11 @@ pub enum Request {
     SetProfile { name: String, secret: Option<String> },
     /// Stop the engine. Needs the secret.
     Quit { secret: String },
+    /// Show the lock screen again for apps frozen while you were away.
+    ShowWaiting,
+    /// From the root helper: a locked program is about to start. Reply
+    /// `Verified { ok }` once the user unlocked (allow) or cancelled (deny).
+    HelperExec { path: String },
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

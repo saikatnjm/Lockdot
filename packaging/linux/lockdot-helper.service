@@ -1,0 +1,12 @@
+[Unit]
+Description=Lockdot optional root helper
+
+[Service]
+ExecStart=/usr/bin/lockdot-helper run
+Restart=on-failure
+ProtectSystem=strict
+ReadWritePaths=/run
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target

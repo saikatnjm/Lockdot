@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Lockdot engine
+Comment=Lockdot protection engine
+Exec=lockdotd
+Icon=lockdot
+Terminal=false
+NoDisplay=true
+X-GNOME-Autostart-enabled=true

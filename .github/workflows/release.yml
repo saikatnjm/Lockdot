@@ -1,0 +1,149 @@
+# Build release binaries for Linux, Windows and macOS and publish a GitHub release.
+# Trigger: push a tag like v0.1.0. Manual runs only produce workflow artifacts.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  linux:
+    runs-on: ubuntu-22.04   # older glibc for wider compatibility
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Version
+        run: |
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then v="${GITHUB_REF_NAME#v}"; else v="0.1.0-dev"; fi
+          echo "VERSION=$v" >> "$GITHUB_ENV"
+
+      - name: Install dependencies
+        run: >
+          sudo apt-get update && sudo apt-get install -y
+          libfontconfig1-dev libxkbcommon-dev libwayland-dev libx11-dev
+          libxcursor-dev libxrandr-dev libxi-dev libgl1-mesa-dev
+
+      - name: Build release binaries
+        run: cargo build --release --locked -p lockdot -p lockdot-daemon -p lockdot-helper
+
+      - name: Build .deb
+        run: |
+          cargo install cargo-deb --locked
+          cargo deb -p lockdot --no-build --output "lockdot_${VERSION}_amd64.deb"
+
+      - name: Package tarball
+        run: |
+          d="lockdot-${VERSION}-linux-x86_64"
+          mkdir "$d"
+          cp target/release/lockdot target/release/lockdotd target/release/lockdot-helper "$d/"
+          cp packaging/linux/install.sh packaging/linux/uninstall.sh \
+             packaging/linux/lockdot.desktop packaging/linux/lockdot-autostart.desktop \
+             packaging/linux/lockdot.svg packaging/linux/lockdotd.service \
+             packaging/linux/lockdot-helper.service "$d/"
+          cp README.md LICENSE "$d/"
+          chmod +x "$d/install.sh" "$d/uninstall.sh"
+          tar czf "$d.tar.gz" "$d"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: |
+            lockdot-*.tar.gz
+            lockdot_*.deb
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Version
+        shell: bash
+        run: |
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then v="${GITHUB_REF_NAME#v}"; else v="0.1.0-dev"; fi
+          echo "VERSION=$v" >> "$GITHUB_ENV"
+
+      - name: Build release binaries
+        run: cargo build --release --locked --target x86_64-pc-windows-msvc -p lockdot -p lockdot-daemon
+
+      - name: Package zip
+        shell: bash
+        run: |
+          d="lockdot-${VERSION}-windows-x86_64"
+          mkdir "$d"
+          cp target/x86_64-pc-windows-msvc/release/lockdot.exe \
+             target/x86_64-pc-windows-msvc/release/lockdotd.exe "$d/"
+          cp packaging/windows/install.ps1 packaging/windows/uninstall.ps1 README.md LICENSE "$d/"
+          7z a "$d.zip" "$d"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: lockdot-*.zip
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Version
+        run: |
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then v="${GITHUB_REF_NAME#v}"; else v="0.1.0-dev"; fi
+          echo "VERSION=$v" >> "$GITHUB_ENV"
+
+      - name: Build both architectures
+        run: |
+          for t in aarch64-apple-darwin x86_64-apple-darwin; do
+            cargo build --release --locked --target $t -p lockdot -p lockdot-daemon
+          done
+
+      - name: Create universal app bundle
+        run: |
+          d="lockdot-${VERSION}-macos-universal"
+          app="$d/Lockdot.app/Contents"
+          mkdir -p "$app/MacOS"
+          for b in lockdot lockdotd; do
+            lipo -create -output "$app/MacOS/$b" \
+              target/aarch64-apple-darwin/release/$b \
+              target/x86_64-apple-darwin/release/$b
+          done
+          sed "s/@VERSION@/${VERSION%%-*}/g" packaging/macos/Info.plist > "$app/Info.plist"
+          cp README.md LICENSE "$d/"
+          # Ad-hoc sign so Apple Silicon will run it (still "unsigned" for Gatekeeper).
+          codesign --force --deep -s - "$d/Lockdot.app"
+          ditto -c -k --keepParent "$d" "$d.zip"   # preserves exec bits
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: lockdot-*.zip
+
+  publish:
+    needs: [linux, windows, macos]
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: dist/*

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Lockdot
+GenericName=App Lock
+Comment=Lock apps with a PIN, pattern or fingerprint
+Exec=lockdot
+Icon=lockdot
+Categories=Utility;Security;
+Keywords=lock;app lock;privacy;pin;password;
+StartupNotify=true
+Terminal=false

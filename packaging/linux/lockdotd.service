@@ -1,0 +1,14 @@
+[Unit]
+Description=Lockdot protection engine
+After=graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/usr/bin/env lockdotd
+Restart=always
+RestartSec=1
+Nice=5
+
+[Install]
+WantedBy=graphical-session.target
