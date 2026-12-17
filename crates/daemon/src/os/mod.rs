@@ -30,6 +30,20 @@ pub fn ui_binary() -> std::path::PathBuf {
 }
 
 /// The program file a process runs now (cheap re-check for exec).
+/// Newest process id on the system, if the OS tells us cheaply (Linux:
+/// /proc/loadavg). Unchanged means no process started since the last look.
+pub fn last_pid() -> Option<u32> {
+    #[cfg(target_os = "linux")]
+    {
+        let s = std::fs::read_to_string("/proc/loadavg").ok()?;
+        s.split_whitespace().nth(4)?.parse().ok()
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        None
+    }
+}
+
 pub fn proc_exe(pid: u32) -> Option<String> {
     #[cfg(target_os = "linux")]
     {

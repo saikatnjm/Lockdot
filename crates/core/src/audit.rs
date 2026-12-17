@@ -26,11 +26,10 @@ pub fn log(kind: &str, app: Option<&str>, detail: Option<&str>) {
     };
     let path = crate::paths::audit_file();
     let _ = crate::paths::ensure_dirs();
-    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&path) {
-        if let Ok(line) = serde_json::to_string(&ev) {
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&path)
+        && let Ok(line) = serde_json::to_string(&ev) {
             let _ = writeln!(f, "{line}");
         }
-    }
     trim_if_needed();
 }
 

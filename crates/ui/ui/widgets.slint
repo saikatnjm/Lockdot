@@ -29,13 +29,16 @@ export component Toggle inherits Rectangle {
         drop-shadow-color: #00000033;
         animate x { duration: 160ms; easing: ease-out; }
     }
-    TouchArea {
-        enabled: root.enabled;
-        mouse-cursor: pointer;
-        clicked => {
+    public function flip() {
+        if (root.enabled) {
             root.checked = !root.checked;
             root.toggled(root.checked);
         }
+    }
+    TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.flip(); }
     }
 }
 
@@ -138,7 +141,14 @@ export component Row inherits Rectangle {
     in property <image> icon;
     in property <bool> has-icon: false;
     in property <color> icon-tint: Theme.accent;
+    // Tapping anywhere on the row (like a phone settings list).
+    in property <bool> tappable: false;
+    callback tapped;
     min-height: subtitle == "" ? 52px : 64px;
+    if root.tappable: TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.tapped(); }
+    }
     HorizontalLayout {
         padding-left: 16px;
         padding-right: 16px;

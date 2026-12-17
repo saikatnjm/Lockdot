@@ -22,6 +22,12 @@ pub fn ui_path() -> PathBuf {
     sibling("lockdot")
 }
 
+/// Sandbox mode (tests, LOCKDOT_SANDBOX=1): never touch the real system
+/// (autostart, systemd, shortcuts, browser, clipboard).
+pub fn sandbox() -> bool {
+    std::env::var_os("LOCKDOT_SANDBOX").is_some()
+}
+
 fn quiet(cmd: &mut Command) -> &mut Command {
     cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
     #[cfg(windows)]
@@ -46,8 +52,8 @@ pub fn start_engine() {
         return;
     }
     #[cfg(target_os = "linux")]
-    {
-        if systemd_unit_available()
+    if !sandbox()
+        && systemd_unit_available()
             && quiet(Command::new("systemctl").args(["--user", "start", "lockdotd.service"]))
                 .status()
                 .map(|s| s.success())
@@ -55,7 +61,6 @@ pub fn start_engine() {
         {
             return;
         }
-    }
     let mut cmd = Command::new(engine_path());
     quiet(&mut cmd);
     #[cfg(unix)]
@@ -73,6 +78,9 @@ pub fn start_engine() {
 
 /// Start the engine automatically at login (or stop doing so).
 pub fn set_autostart(on: bool) {
+    if sandbox() {
+        return;
+    }
     #[cfg(target_os = "linux")]
     {
         let desktop = dirs::config_dir().unwrap_or_default().join("autostart/lockdotd.desktop");
@@ -91,7 +99,7 @@ pub fn set_autostart(on: bool) {
             let _ = std::fs::create_dir_all(desktop.parent().unwrap());
             let text = format!(
                 "[Desktop Entry]\nType=Application\nName=Lockdot engine\nComment=Lockdot app lock protection\nExec={}\nIcon=lockdot\nNoDisplay=true\nX-GNOME-Autostart-enabled=true\n",
-                engine_path().display()
+                quote(&engine_path().display().to_string()).replace('%', "%%")
             );
             let _ = std::fs::write(&desktop, text);
         } else {
@@ -135,6 +143,9 @@ pub fn set_autostart(on: bool) {
 }
 
 pub fn open_url(url: &str) {
+    if sandbox() {
+        return;
+    }
     #[cfg(target_os = "linux")]
     let _ = quiet(Command::new("xdg-open").arg(url)).spawn();
     #[cfg(windows)]
@@ -145,6 +156,9 @@ pub fn open_url(url: &str) {
 
 /// Copy text to the clipboard using the system's tools. Returns false if none worked.
 pub fn copy_text(text: &str) -> bool {
+    if sandbox() {
+        return !text.is_empty();
+    }
     use std::io::Write;
     let tools: &[(&str, &[&str])] = if cfg!(windows) {
         &[("clip", &[])]
@@ -175,6 +189,9 @@ pub fn copy_text(text: &str) -> bool {
 
 /// GNOME: add Ctrl+Alt+K running `lockdot lock-all`. Returns a message for the user.
 pub fn add_shortcut() -> String {
+    if sandbox() {
+        return "Shortcut added: Ctrl+Alt+K locks all apps".into();
+    }
     #[cfg(target_os = "linux")]
     {
         let schema = "org.gnome.settings-daemon.plugins.media-keys";
@@ -200,7 +217,9 @@ pub fn add_shortcut() -> String {
         }
         let list = format!("[{}]", items.iter().map(|s| format!("'{s}'")).collect::<Vec<_>>().join(", "));
         let key = format!("{schema}.custom-keybinding:{path}");
-        let cmd = format!("{} lock-all", ui_path().display());
+        // gsettings wants a GVariant string literal; GNOME then splits it like a shell.
+        let cmd = format!("{} lock-all", quote(&ui_path().display().to_string()));
+        let cmd = format!("'{}'", cmd.replace('\\', "\\\\").replace('\'', "\\'"));
         let ok = [
             vec!["set".to_string(), schema.to_string(), "custom-keybindings".into(), list],
             vec!["set".into(), key.clone(), "name".into(), "Lockdot: lock all apps".into()],
@@ -245,4 +264,15 @@ pub fn icon(path: Option<&str>) -> Option<slint::Image> {
             .or_insert_with(|| slint::Image::load_from_path(std::path::Path::new(p)).ok())
             .clone()
     })
+}
+
+/// Quote a path for a .desktop Exec line or a shell-like command.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn quote(path: &str) -> String {
+    let plain = path.chars().all(|c| c.is_ascii_alphanumeric() || "/_.+:@-".contains(c));
+    if !plain {
+        format!("\"{}\"", path.replace('\\', "\\\\").replace('"', "\\\"").replace('$', "\\$").replace('`', "\\`"))
+    } else {
+        path.to_string()
+    }
 }

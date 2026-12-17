@@ -44,6 +44,8 @@ export global Ui {
     in-out property <[bool]> lit: [false, false, false, false, false, false, false, false, false];
     in-out property <string> path-cmds: "M 0 0";
     in-out property <bool> entry-show-bio;
+    // The PIN gate can go back to the previous screen (it was opened by an action).
+    in-out property <bool> gate-can-back;
     in-out property <int> wait-secs;
     in-out property <string> wait-text;
 

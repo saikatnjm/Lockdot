@@ -26,6 +26,8 @@ pub enum After {
     Quit,
     Pause(u32),
     Profile,
+    ChangeSecret,
+    NewRecovery,
 }
 
 #[derive(Clone, PartialEq)]
@@ -46,6 +48,8 @@ struct State {
     session_secret: Option<String>,
     after: After,
     pending_profile: Option<String>,
+    /// The gate was opened from the main page, so Back returns there.
+    gate_return: bool,
     detail_id: Option<String>,
     wait_until: Option<Instant>,
     local_failed: u32,
@@ -57,6 +61,8 @@ type St = Rc<RefCell<State>>;
 
 pub fn run(after: After) -> Result<(), slint::PlatformError> {
     let ui = MainWindow::new()?;
+    #[cfg(feature = "headless")]
+    crate::headless::register(&ui);
     let cfg = Config::load();
     let g = ui.global::<Ui>();
     g.set_version(lockdot_core::VERSION.into());
@@ -81,6 +87,7 @@ pub fn run(after: After) -> Result<(), slint::PlatformError> {
         session_secret: None,
         after,
         pending_profile: None,
+        gate_return: false,
         detail_id: None,
         wait_until: None,
         local_failed: 0,
@@ -88,6 +95,11 @@ pub fn run(after: After) -> Result<(), slint::PlatformError> {
         status: None,
     }));
 
+    if after == After::Profile {
+        // From the tray: leave Guest for the first normal profile.
+        let s = &mut *st.borrow_mut();
+        s.pending_profile = s.cfg.profiles.iter().find(|p| !p.lock_everything).map(|p| p.name.clone());
+    }
     if !setup_done {
         g.set_page(0);
         g.set_setup_step(0);
@@ -124,7 +136,22 @@ pub fn run(after: After) -> Result<(), slint::PlatformError> {
                 g.set_toast("".into());
             }
             ticks += 1;
-            if ticks % 4 == 0 && g.get_page() == 2 {
+            if ticks.is_multiple_of(4) && g.get_page() == 1 && gate_idle(&ui, &st) {
+                // The PIN may have been reset from a lock screen meanwhile.
+                let fresh = Config::load();
+                let changed = {
+                    let s = st.borrow();
+                    fresh.lock_type != s.cfg.lock_type || fresh.pin_length != s.cfg.pin_length || fresh.secret_hash != s.cfg.secret_hash
+                };
+                if changed {
+                    st.borrow_mut().cfg = fresh;
+                    let (after, back) = { let s = st.borrow(); (s.after, s.gate_return) };
+                    open_gate(&ui, &st, after);
+                    st.borrow_mut().gate_return = back;
+                    g.set_gate_can_back(back || after != After::Open);
+                }
+            }
+            if ticks.is_multiple_of(4) && g.get_page() == 2 {
                 // Pick up changes made elsewhere (tray, lock screen recovery).
                 if !g.get_detail_open() && g.get_sheet().is_empty() {
                     st.borrow_mut().cfg = Config::load();
@@ -149,7 +176,8 @@ fn reload_engine() {
 }
 
 fn save(ui: &MainWindow, st: &St) {
-    if let Err(e) = st.borrow().cfg.save() {
+    let result = st.borrow().cfg.save();
+    if let Err(e) = result {
         toast(ui, st, &format!("Couldn't save settings: {e}"));
         return;
     }
@@ -188,8 +216,21 @@ fn begin_entry(ui: &MainWindow, st: &St, flow: Flow, title: &str, subtitle: &str
     g.set_entry_error(false);
 }
 
+/// Nothing typed or drawn on the gate yet.
+fn gate_idle(ui: &MainWindow, st: &St) -> bool {
+    let s = st.borrow();
+    s.flow == Flow::Gate && s.pin.is_empty() && s.pattern.secret().is_empty() && ui.global::<Ui>().get_entry_password().is_empty()
+}
+
 fn open_gate(ui: &MainWindow, st: &St, after: After) {
-    st.borrow_mut().after = after;
+    let from_main = ui.global::<Ui>().get_page() == 2;
+    {
+        let mut s = st.borrow_mut();
+        s.after = after;
+        s.gate_return = from_main;
+        // Always check against the newest PIN (it may have been reset elsewhere).
+        s.cfg = Config::load();
+    }
     let what = match st.borrow().cfg.lock_type {
         LockType::Pin => "PIN",
         LockType::Pattern => "pattern",
@@ -200,12 +241,17 @@ fn open_gate(ui: &MainWindow, st: &St, after: After) {
         After::Quit => format!("Enter your {what} to quit Lockdot"),
         After::Pause(_) => format!("Enter your {what} to pause protection"),
         After::Profile => format!("Enter your {what} to switch profile"),
+        After::ChangeSecret => format!("Enter your current {what} to change it"),
+        After::NewRecovery => format!("Enter your {what} to make a new recovery code"),
     };
     begin_entry(ui, st, Flow::Gate, "Lockdot is locked", &sub);
     let g = ui.global::<Ui>();
-    let bio = st.borrow().cfg.security.biometrics
+    // Fingerprint only opens settings; actions that need the secret ask for it.
+    let bio = after == After::Open
+        && st.borrow().cfg.security.biometrics
         && ipc::status().and_then(|s| s.biometric).is_some();
     g.set_entry_show_bio(bio);
+    g.set_gate_can_back(from_main || after != After::Open);
     g.set_page(1);
 }
 
@@ -235,6 +281,21 @@ fn submit(ui: &MainWindow, st: &St) {
         return;
     }
     let flow = st.borrow().flow.clone();
+    if flow == Flow::Gate {
+        // Too short to be right: don't count it as a wrong try.
+        let lock_type = st.borrow().cfg.lock_type;
+        match lock_type {
+            LockType::Pin if secret.len() < 4 => {
+                ui.global::<Ui>().set_entry_message("Enter at least 4 digits".into());
+                return;
+            }
+            LockType::Pattern if secret.split('-').count() < 4 => {
+                entry_error(ui, st, "Connect at least 4 dots");
+                return;
+            }
+            _ => {}
+        }
+    }
     let is_setup = matches!(flow, Flow::SetupFirst(_) | Flow::SetupConfirm(..));
     match flow {
         Flow::SetupFirst(t) | Flow::ChangeFirst(t) => {
@@ -334,11 +395,17 @@ fn gate_passed(ui: &MainWindow, st: &St) {
         After::Quit => do_quit(ui, st),
         After::Pause(m) => do_pause(ui, st, m),
         After::Profile => {
-            if let Some(p) = st.borrow_mut().pending_profile.take() {
-                let _ = secret;
+            let _ = secret;
+            let pending = st.borrow_mut().pending_profile.take();
+            if let Some(p) = pending {
                 do_profile(ui, st, &p);
             }
         }
+        After::ChangeSecret => {
+            g.set_change_step(0);
+            g.set_sheet("change".into());
+        }
+        After::NewRecovery => new_recovery(ui, st),
     }
     refresh(ui, st);
 }
@@ -361,7 +428,9 @@ fn do_quit(ui: &MainWindow, st: &St) {
 }
 
 fn do_pause(ui: &MainWindow, st: &St, minutes: u32) {
-    let Some(secret) = st.borrow().session_secret.clone() else { return };
+    // Resuming needs no secret; pausing does.
+    let secret = st.borrow().session_secret.clone();
+    let Some(secret) = secret.or_else(|| (minutes == 0).then(String::new)) else { return };
     match ipc::request(&Request::Pause { secret, minutes }) {
         Ok(Response::Verified { ok: true, .. }) => {
             toast(ui, st, if minutes == 0 { "Protection is back on" } else { "Protection paused" });
@@ -581,7 +650,7 @@ fn refresh_activity(ui: &MainWindow) {
         .unwrap_or_default();
     photos.sort();
     photos.reverse();
-    let imgs: Vec<Image> = photos.iter().take(6).filter_map(|p| Image::load_from_path(p).ok()).collect();
+    let imgs: Vec<Image> = photos.iter().take(4).filter_map(|p| Image::load_from_path(p).ok()).collect();
     g.set_intruders(ModelRc::new(VecModel::from(imgs)));
 }
 
@@ -662,12 +731,25 @@ fn wire(ui: &MainWindow, st: &St) {
     cb!(on_entry_back, |ui, st| {
         let g = ui.global::<Ui>();
         let flow = st.borrow().flow.clone();
+        if flow == Flow::Gate && !g.get_gate_can_back() {
+            return;
+        }
         match flow {
             Flow::SetupFirst(_) => g.set_setup_step(1),
             Flow::SetupConfirm(t, _) => ui.global::<Ui>().invoke_setup_choose(t.as_str().into()),
             Flow::ChangeFirst(_) => g.set_change_step(0),
             Flow::ChangeConfirm(t, _) => g.invoke_change_choose(t.as_str().into()),
-            Flow::Gate => {}
+            Flow::Gate => {
+                let back = st.borrow().gate_return;
+                st.borrow_mut().after = After::Open;
+                st.borrow_mut().pending_profile = None;
+                if back {
+                    g.set_page(2);
+                } else {
+                    // Opened only for this action (tray, command line): just close.
+                    let _ = slint::quit_event_loop();
+                }
+            }
         }
     });
     cb!(on_entry_digit, |ui, st, d: SharedString| {
@@ -715,6 +797,10 @@ fn wire(ui: &MainWindow, st: &St) {
     });
     cb!(on_pattern_up, |ui, st| {
         let secret = st.borrow_mut().pattern.up();
+        if !secret.is_empty() && secret.split('-').count() < 4 && st.borrow().flow == Flow::Gate {
+            entry_error(&ui, st, "Connect at least 4 dots");
+            return;
+        }
         ui.global::<Ui>().set_path_cmds(st.borrow().pattern.path().into());
         if !secret.is_empty() {
             submit(&ui, st);
@@ -898,9 +984,13 @@ fn wire(ui: &MainWindow, st: &St) {
             2 => CfgTheme::Dark,
             _ => CfgTheme::System,
         };
-        let _ = st.borrow().cfg.save();
+        save(&ui, st);
     });
-    cb!(on_change_secret, |ui, _st| {
+    cb!(on_change_secret, |ui, st| {
+        if st.borrow().session_secret.is_none() {
+            open_gate(&ui, st, After::ChangeSecret);
+            return;
+        }
         let g = ui.global::<Ui>();
         g.set_change_step(0);
         g.set_sheet("change".into());
@@ -917,16 +1007,15 @@ fn wire(ui: &MainWindow, st: &St) {
         ui.global::<Ui>().set_change_step(1);
     });
     cb!(on_new_recovery, |ui, st| {
-        let code = secret::new_recovery_code();
-        st.borrow_mut().cfg.recovery_hash = Some(secret::hash(&code));
-        save(&ui, st);
-        audit::log("settings", None, Some("new recovery code"));
-        let g = ui.global::<Ui>();
-        g.set_recovery_code(code.into());
-        g.set_sheet("recovery".into());
+        if st.borrow().session_secret.is_none() {
+            open_gate(&ui, st, After::NewRecovery);
+            return;
+        }
+        new_recovery(&ui, st);
     });
     cb!(on_pause, |ui, st, minutes: i32| {
-        if st.borrow().session_secret.is_none() {
+        // Turning protection back on needs no PIN.
+        if minutes > 0 && st.borrow().session_secret.is_none() {
             open_gate(&ui, st, After::Pause(minutes as u32));
             return;
         }
@@ -936,6 +1025,12 @@ fn wire(ui: &MainWindow, st: &St) {
         if !st.borrow().cfg.is_set_up() {
             ui.global::<Ui>().set_page(0);
             return;
+        }
+        if !st.borrow().cfg.start_on_login {
+            st.borrow_mut().cfg.start_on_login = true;
+            save(&ui, st);
+            system::set_autostart(true);
+            sync_settings(&ui, st);
         }
         system::start_engine();
         let weak = ui.as_weak();
@@ -990,6 +1085,16 @@ fn wire(ui: &MainWindow, st: &St) {
         refresh(&ui, st);
         sync_settings(&ui, st);
     });
+}
+
+fn new_recovery(ui: &MainWindow, st: &St) {
+    let code = secret::new_recovery_code();
+    st.borrow_mut().cfg.recovery_hash = Some(secret::hash(&code));
+    save(ui, st);
+    audit::log("settings", None, Some("new recovery code"));
+    let g = ui.global::<Ui>();
+    g.set_recovery_code(code.into());
+    g.set_sheet("recovery".into());
 }
 
 type BioFn = Box<dyn Fn(&MainWindow, bool, String)>;

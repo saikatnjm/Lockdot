@@ -1,0 +1,330 @@
+#!/usr/bin/env python3
+"""Headless UI test: drives the real Lockdot app off-screen.
+
+Needs a build with `--features lockdot/headless`. Every scenario gets its own
+throw-away config, engine and socket (LOCKDOT_SANDBOX=1: nothing on the real
+system is touched). Screenshots go to $UI_SHOTS (default: a temp folder).
+
+usage: tests/ui_test.py <target/debug>
+"""
+import json, os, shutil, subprocess, sys, tempfile, time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from e2e import rpc, build_fake_app, App, wait_for  # noqa: E402
+
+BIN = os.path.abspath(sys.argv[1])
+UI = os.path.join(BIN, "lockdot")
+ENGINE = os.path.join(BIN, "lockdotd")
+SHOTS = os.environ.get("UI_SHOTS") or tempfile.mkdtemp(prefix="lockdot-shots-")
+os.makedirs(SHOTS, exist_ok=True)
+
+CONFIG = '''version = 1
+lock_type = "{lock_type}"
+secret_hash = "{hash}"
+recovery_hash = "{rhash}"
+pin_length = {pin_length}
+active_profile = "Personal"
+start_on_login = true
+
+[relock]
+on_app_exit = true
+after_minutes = 0
+on_screen_lock = false
+close_on_relock = false
+
+[security]
+max_attempts = 3
+lockout_seconds = 5
+intruder_photo = false
+protect_settings = true
+biometrics = false
+
+[[profiles]]
+name = "Personal"
+icon = "home"
+apps = ["fakeapp"]
+
+[[profiles]]
+name = "Guest"
+icon = "guest"
+lock_everything = true
+
+[[apps]]
+id = "fakeapp"
+name = "Fake App"
+[apps.matcher]
+exe_paths = ["{fake}"]
+'''
+
+class Sandbox:
+    def __init__(self, name):
+        self.name = name
+        self.tmp = tempfile.mkdtemp(prefix=f"lockdot-ui-{name}-")
+        self.env = dict(os.environ,
+                        LOCKDOT_SANDBOX="1", LOCKDOT_NO_TRAY="1",
+                        LOCKDOT_CONFIG_DIR=os.path.join(self.tmp, "cfg"),
+                        LOCKDOT_DATA_DIR=os.path.join(self.tmp, "data"),
+                        LOCKDOT_SOCKET=os.path.join(self.tmp, "e.sock"),
+                        LOCKDOT_HEADLESS=os.path.join(SHOTS, name))
+        os.makedirs(self.env["LOCKDOT_CONFIG_DIR"])
+        self.engine = None
+
+    def configure(self, lock_type="pin", secret="2468", fake=""):
+        h = subprocess.check_output([ENGINE, "hash", secret], env=self.env, text=True).strip()
+        rh = subprocess.check_output([ENGINE, "hash", "AAAA-BBBB-CCCC-DDDD"], env=self.env, text=True).strip()
+        with open(os.path.join(self.env["LOCKDOT_CONFIG_DIR"], "config.toml"), "w") as f:
+            f.write(CONFIG.format(lock_type=lock_type, hash=h, rhash=rh, fake=fake,
+                                  pin_length=len(secret) if lock_type == "pin" else 0))
+
+    def start_engine(self):
+        self.engine = subprocess.Popen([ENGINE], env=self.env, stderr=open(os.path.join(self.tmp, "engine.log"), "w"))
+        assert wait_for(lambda: rpc(self.env["LOCKDOT_SOCKET"], {"t": "status"}, 1) is not None, 10), "engine did not start"
+
+    def script(self, name, text):
+        p = os.path.join(self.tmp, name)
+        with open(p, "w") as f:
+            f.write(text)
+        return p
+
+    def run_ui(self, script, args=(), timeout=120):
+        env = dict(self.env, LOCKDOT_SCRIPT=self.script("s.txt", script))
+        r = subprocess.run([UI, *args], env=env, capture_output=True, text=True, timeout=timeout)
+        out = "\n".join(l for l in r.stdout.splitlines() if l.startswith(("ok", "FAIL", "--", "RESULT")))
+        return r.returncode, out
+
+    def status(self):
+        return rpc(self.env["LOCKDOT_SOCKET"], {"t": "status"}, 2)
+
+    def close(self):
+        rpc(self.env["LOCKDOT_SOCKET"], {"t": "quit", "secret": "2468"}, 2)
+        for p in [self.engine]:
+            if p and p.poll() is None:
+                try:
+                    p.wait(timeout=3)
+                except subprocess.TimeoutExpired:
+                    p.kill()
+        subprocess.run(["pkill", "-f", self.tmp], stderr=subprocess.DEVNULL)
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+results = []
+def check(name, ok, detail=""):
+    results.append((name, bool(ok)))
+    print(("PASS " if ok else "FAIL ") + name, flush=True)
+    if not ok and detail:
+        print("     " + detail.replace("\n", "\n     "))
+
+# Pattern pad points (dot centres at 42/132/222).
+L_SHAPE = "42,42 42,132 42,222 132,222"
+SHORT = "42,42 132,42"
+
+def scenario_setup_pin():
+    sb = Sandbox("setup-pin")
+    try:
+        code, out = sb.run_ui("""
+shot 01-welcome
+expect Welcome to Lockdot
+tap Get started
+expect How do you want to unlock?
+shot 02-choose
+tap PIN
+expect Create a PIN
+type 13
+key Backspace
+type 357
+key Return
+expect Confirm
+shot 03-confirm
+type 9999
+expect That didn't match. Try again.
+type 1357
+wait 300
+expect Save your recovery code
+shot 04-recovery
+tap Copy code
+expect Copied
+tap I saved it somewhere safe
+tap Continue
+expect Pick apps to lock
+wait 800
+shot 05-pick
+tap Skip for now
+wait 500
+expect You're protected
+shot 06-done
+tap Open Lockdot
+wait 1500
+expect Apps
+shot 07-main
+tap Security
+wait 300
+shot 08-security
+scroll 230 500 -3000
+wait 300
+tap Dark
+wait 300
+shot 09-dark
+tap System
+tap Activity
+wait 300
+shot 10-activity
+tap About
+wait 300
+shot 11-about
+""")
+        check("first-run setup with PIN, keyboard, wrong confirm, recovery, finish", code == 0, out)
+        cfg = open(os.path.join(sb.env["LOCKDOT_CONFIG_DIR"], "config.toml")).read()
+        check("setup saved a PIN hash and recovery hash", "secret_hash" in cfg and "recovery_hash" in cfg and "pin_length = 4" in cfg, cfg[:300])
+        check("setup started the engine", sb.status() is not None)
+    finally:
+        sb.close()
+
+def scenario_setup_pattern_password():
+    sb = Sandbox("setup-pattern")
+    try:
+        code, out = sb.run_ui(f"""
+tap Get started
+tap Pattern
+expect Draw a pattern
+dragin Pattern pad; {SHORT}
+expect Connect at least 4 dots
+dragin Pattern pad; {L_SHAPE}
+expect Draw the same pattern again
+shot 01-confirm
+dragin Pattern pad; {L_SHAPE}
+wait 300
+expect Save your recovery code
+""")
+        check("setup with pattern (too short, then confirm)", code == 0, out)
+    finally:
+        sb.close()
+    sb = Sandbox("setup-password")
+    try:
+        code, out = sb.run_ui("""
+tap Get started
+tap Password
+expect Create a password
+type ab
+key Return
+expect Password must be at least 4 characters
+type correct horse
+key Return
+expect Type the same password again
+type correct horse
+key Return
+wait 300
+expect Save your recovery code
+""")
+        check("setup with password (Enter key, too short, confirm)", code == 0, out)
+    finally:
+        sb.close()
+
+def scenario_gate_and_settings():
+    sb = Sandbox("gate")
+    sb.configure()
+    sb.start_engine()
+    try:
+        code, out = sb.run_ui("""
+expect Lockdot is locked
+shot 01-gate
+absent Back
+type 12
+key Return
+expect Enter at least 4 digits
+key Backspace
+key Backspace
+type 1111
+wait 200
+expect Wrong. 2 tries left
+shot 02-wrong
+type 2468
+wait 600
+expect Apps
+tap Security
+wait 300
+tap Change
+expect New unlock method
+tap Cancel
+tap New code
+expect Your new recovery code
+tap Done
+scroll 230 500 -600
+wait 200
+tap 15 min
+wait 500
+expect Paused for 15 more min
+shot 03-paused
+""")
+        check("PIN gate: short PIN ignored, wrong count, unlock, change, new code, pause", code == 0, out)
+        st = sb.status() or {}
+        check("engine is paused after Pause", st.get("paused_secs", 0) > 0, json.dumps(st))
+    finally:
+        sb.close()
+
+def scenario_gate_actions_need_pin():
+    sb = Sandbox("gate-actions")
+    sb.configure()
+    # "Ask for PIN to open Lockdot" off: actions must still ask.
+    p = os.path.join(sb.env["LOCKDOT_CONFIG_DIR"], "config.toml")
+    text = open(p).read().replace("protect_settings = true", "protect_settings = false")
+    with open(p, "w") as f:
+        f.write(text)
+    sb.start_engine()
+    try:
+        code, out = sb.run_ui("""
+wait 500
+shot 01-start
+expect Apps
+tap Security
+wait 300
+tap Change
+expect Enter your current PIN to change it
+expect Back
+key Escape
+wait 300
+expect Apps
+tap New code
+expect Enter your PIN to make a new recovery code
+type 2468
+wait 500
+expect Your new recovery code
+tap Done
+""")
+        check("with PIN gate off: changing PIN or recovery code still asks; Escape goes back", code == 0, out)
+    finally:
+        sb.close()
+
+def scenario_lock_screen(fake):
+    for kind, secret, steps in [
+        ("pin", "2468", "type 0000\nwait 600\nexpect Wrong PIN. 2 tries left\nshot 02-wrong\ntype 2468\nwait 400"),
+        ("pattern", "1-4-7-8", f"dragin Pattern pad; 42,42 132,42\nexpect Connect at least 4 dots\ndragin Pattern pad; {L_SHAPE}\nwait 400"),
+        ("password", "open sesame", "type open sesame\nkey Return\nwait 400"),
+    ]:
+        sb = Sandbox(f"lock-{kind}")
+        sb.configure(lock_type=kind, secret=secret, fake=fake)
+        sb.env["LOCKDOT_PROMPT_SCRIPT"] = sb.script("p.txt", f"wait 500\nshot 01-lock\nexpect Fake App\n{steps}\n")
+        sb.start_engine()
+        try:
+            app = App(fake, sb.tmp)
+            frozen = wait_for(app.frozen, 5)
+            ran = wait_for(app.running, 25)
+            check(f"lock screen ({kind}): app frozen, then unlocked from the lock screen", frozen and ran,
+                  open(os.path.join(sb.tmp, "engine.log")).read()[-800:])
+            app.kill()
+        finally:
+            sb.close()
+
+def main():
+    tmp = tempfile.mkdtemp(prefix="lockdot-ui-fake-")
+    fake = build_fake_app(tmp)
+    scenario_setup_pin()
+    scenario_setup_pattern_password()
+    scenario_gate_and_settings()
+    scenario_gate_actions_need_pin()
+    scenario_lock_screen(fake)
+    shutil.rmtree(tmp, ignore_errors=True)
+    failed = [n for n, ok in results if not ok]
+    print(f"\n{len(results) - len(failed)}/{len(results)} passed. Screenshots: {SHOTS}")
+    sys.exit(1 if failed else 0)
+
+if __name__ == "__main__":
+    main()

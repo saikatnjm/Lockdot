@@ -3,7 +3,16 @@
 Thanks for helping! Lockdot aims to stay small, fast and easy to use.
 
 - Build: `cargo build`
-- Test: `cargo test`
+- Unit tests: `cargo test --workspace`
+- Lint: `cargo clippy --workspace -- -D warnings`
+- Engine end-to-end test (Linux, Windows, macOS; no windows appear):
+  `python3 tests/e2e.py target/debug/lockdotd`
+- UI test (Linux; the real app, rendered off-screen and driven by scripts):
+  `cargo build --workspace --features lockdot/headless` then
+  `python3 tests/ui_test.py target/debug` (screenshots land in `$UI_SHOTS`)
+
+Both end-to-end tests use a throw-away config and never touch your real
+settings, autostart or running engine (`LOCKDOT_SANDBOX=1`).
 - Layout: `crates/core` (shared logic), `crates/daemon` (engine), `crates/ui` (Slint app), `crates/helper` (Linux root helper).
 
 Guidelines:

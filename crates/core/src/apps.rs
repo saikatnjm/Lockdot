@@ -40,21 +40,19 @@ impl Matcher {
     }
 
     pub fn matches(&self, p: &ProcInfo) -> bool {
-        if let Some(cg) = &p.cgroup {
-            if self.cgroup_tags.iter().any(|t| cg.contains(t.as_str())) {
+        if let Some(cg) = &p.cgroup
+            && self.cgroup_tags.iter().any(|t| cg.contains(t.as_str())) {
                 return true;
             }
-        }
         if let Some(exe) = &p.exe {
             let exe_clean = exe.trim_end_matches(" (deleted)");
             if self.exe_paths.iter().any(|e| names_equal(e, exe_clean)) {
                 return true;
             }
-            if let Some(prefix) = &self.bundle_prefix {
-                if exe_clean.starts_with(prefix.as_str()) {
+            if let Some(prefix) = &self.bundle_prefix
+                && exe_clean.starts_with(prefix.as_str()) {
                     return true;
                 }
-            }
             let base = file_name(exe_clean);
             if self.exe_names.iter().any(|n| names_equal(n, &base)) {
                 return true;

@@ -10,6 +10,8 @@
 
 slint::include_modules!();
 
+#[cfg(feature = "headless")]
+pub mod headless;
 mod lock;
 mod pattern;
 mod settings;
@@ -52,6 +54,10 @@ fn print_status() {
 }
 
 fn main() {
+    #[cfg(feature = "headless")]
+    if std::env::var_os("LOCKDOT_HEADLESS").is_some() {
+        headless::install();
+    }
     let args: Vec<String> = std::env::args().skip(1).collect();
     let cmd = args.first().map(String::as_str).unwrap_or("");
     let result = match cmd {
@@ -89,11 +95,10 @@ fn main() {
         "profile" => settings::run(settings::After::Profile),
         _ => {
             // If apps are frozen waiting for an unlock, show their lock screen too.
-            if let Some(s) = ipc::status() {
-                if !s.waiting.is_empty() {
+            if let Some(s) = ipc::status()
+                && !s.waiting.is_empty() {
                     let _ = ipc::request(&Request::ShowWaiting);
                 }
-            }
             settings::run(settings::After::Open)
         }
     };

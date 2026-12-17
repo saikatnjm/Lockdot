@@ -15,7 +15,23 @@ path = "src/main.rs"
 chrono = "0.4.46"
 dirs = "7.0.0"
 lockdot-core = { version = "0.1.0", path = "../core" }
-slint = "1.19.1"
+# Software renderer only (no OpenGL stack): smaller binary, less memory,
+# works everywhere. The UI is simple enough that it renders instantly.
+slint = { version = "1.19.1", default-features = false, features = [
+    "std",
+    "compat-1-2",
+    "backend-winit",
+    "renderer-software",
+    "software-renderer-systemfonts",
+    "software-renderer-path",
+    "accessibility",
+] }
+
+i-slint-backend-testing = { version = "=1.19.1", optional = true }
+
+[features]
+# Dev-only: run the UI off-screen from a script (see src/headless.rs).
+headless = ["dep:i-slint-backend-testing"]
 
 [build-dependencies]
 slint-build = "1.19.1"

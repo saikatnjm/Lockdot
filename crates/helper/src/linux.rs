@@ -97,12 +97,11 @@ fn install() -> i32 {
         target.display()
     );
     // The .deb ships a unit in /usr/lib; only write our own if none exists.
-    if !std::path::Path::new("/usr/lib/systemd/system/lockdot-helper.service").exists() {
-        if let Err(e) = std::fs::write(UNIT_PATH, unit) {
+    if !std::path::Path::new("/usr/lib/systemd/system/lockdot-helper.service").exists()
+        && let Err(e) = std::fs::write(UNIT_PATH, unit) {
             eprintln!("Couldn't write {UNIT_PATH}: {e}");
             return 1;
         }
-    }
     let ok = std::process::Command::new("systemctl").arg("daemon-reload").status().is_ok()
         && std::process::Command::new("systemctl")
             .args(["enable", "--now", "lockdot-helper.service"])

@@ -29,8 +29,7 @@ jobs:
       - name: Install dependencies
         run: >
           sudo apt-get update && sudo apt-get install -y
-          libfontconfig1-dev libxkbcommon-dev libwayland-dev libx11-dev
-          libxcursor-dev libxrandr-dev libxi-dev libgl1-mesa-dev
+          libfontconfig1-dev libxkbcommon-dev
 
       - name: Build release binaries
         run: cargo build --release --locked -p lockdot -p lockdot-daemon -p lockdot-helper

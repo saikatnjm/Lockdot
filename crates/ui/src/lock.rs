@@ -34,6 +34,8 @@ pub fn run(id: u64) -> Result<(), slint::PlatformError> {
     };
 
     let ui = LockWindow::new()?;
+    #[cfg(feature = "headless")]
+    crate::headless::register(&ui);
     ui.set_app_name(app_name.clone().into());
     ui.set_letter(system::letter_for(&app_name).into());
     ui.set_tint(system::tint_for(&app_name));
@@ -60,18 +62,22 @@ pub fn run(id: u64) -> Result<(), slint::PlatformError> {
     {
         let weak = ui.as_weak();
         std::thread::spawn(move || {
-            while let Ok(Some(msg)) = conn.recv::<Response>() {
-                if matches!(msg, Response::Unlocked | Response::Close) {
-                    let w = weak.clone();
-                    let _ = slint::invoke_from_event_loop(move || {
-                        if let Some(ui) = w.upgrade() {
-                            let _ = ui.hide();
-                        }
-                        let _ = slint::quit_event_loop();
-                    });
-                    break;
+            // Ends on Unlocked/Close, or when the engine goes away.
+            loop {
+                match conn.recv::<Response>() {
+                    Ok(Some(Response::Unlocked | Response::Close)) | Ok(None) => break,
+                    Ok(Some(_)) => {}
+                    // A line we can't read (newer engine): skip it.
+                    Err(e) if e.kind() == std::io::ErrorKind::Other => {}
+                    Err(_) => break,
                 }
             }
+            let _ = slint::invoke_from_event_loop(move || {
+                if let Some(ui) = weak.upgrade() {
+                    let _ = ui.hide();
+                }
+                let _ = slint::quit_event_loop();
+            });
         });
     }
 
@@ -153,7 +159,13 @@ pub fn run(id: u64) -> Result<(), slint::PlatformError> {
         let submit = submit.clone();
         ui.on_submit(move || {
             let Some(ui) = weak.upgrade() else { return };
-            let secret = match st.borrow().mode {
+            let mode = st.borrow().mode;
+            let secret = match mode {
+                // Too short to be right: don't count a wrong try.
+                LockType::Pin if st.borrow().pin.len() < 4 => {
+                    ui.set_message("Enter at least 4 digits".into());
+                    return;
+                }
                 LockType::Pin => st.borrow().pin.clone(),
                 LockType::Password => ui.get_password().to_string(),
                 LockType::Pattern => st.borrow().pattern.secret(),
@@ -196,9 +208,18 @@ pub fn run(id: u64) -> Result<(), slint::PlatformError> {
             let Some(ui) = weak.upgrade() else { return };
             let secret = st.borrow_mut().pattern.up();
             ui.set_path_cmds(st.borrow().pattern.path().into());
-            if secret.split('-').count() >= 1 && !secret.is_empty() {
-                submit(secret);
+            if secret.is_empty() {
+                return;
             }
+            if secret.split('-').count() < 4 {
+                st.borrow_mut().pattern.clear();
+                ui.set_lit(ModelRc::new(VecModel::from(vec![false; 9])));
+                ui.set_path_cmds("M 0 0".into());
+                ui.set_message("Connect at least 4 dots".into());
+                ui.set_error(true);
+                return;
+            }
+            submit(secret);
         });
     }
     {

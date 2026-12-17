@@ -51,8 +51,9 @@ export component LockWindow inherits Window {
         keys.focus();
     }
 
+    // In password mode the password box keeps the keyboard.
     public function focus-keys() {
-        keys.focus();
+        if (root.mode != "password") { keys.focus(); }
     }
 
     keys := FocusScope {
@@ -60,6 +61,8 @@ export component LockWindow inherits Window {
             if (root.recovering) {
                 if (e.text == Key.Escape) {
                     root.recovering = false;
+                    // The entry is created again; password mode focuses its own box.
+                    if (root.mode != "password") { self.focus(); }
                     return accept;
                 }
                 return reject;
@@ -86,11 +89,13 @@ export component LockWindow inherits Window {
         }
 
         VerticalLayout {
-            alignment: center;
+            // Close button on top, content centred by the stretch spacers.
+            alignment: stretch;
             padding: 24px;
 
             // Close (cancel) button
             HorizontalLayout {
+                vertical-stretch: 0;
                 alignment: end;
                 Rectangle {
                     width: 40px;
@@ -113,6 +118,7 @@ export component LockWindow inherits Window {
             Rectangle { vertical-stretch: 1; }
 
             if !root.recovering: VerticalLayout {
+                vertical-stretch: 0;
                 alignment: center;
                 spacing: 14px;
                 HorizontalLayout {
@@ -199,6 +205,7 @@ export component LockWindow inherits Window {
             }
 
             if root.recovering: VerticalLayout {
+                vertical-stretch: 0;
                 alignment: center;
                 spacing: 12px;
                 width: 360px;
@@ -270,6 +277,7 @@ export component LockWindow inherits Window {
             Rectangle { vertical-stretch: 1; }
 
             HorizontalLayout {
+                vertical-stretch: 0;
                 alignment: center;
                 spacing: 6px;
                 Image {

@@ -59,6 +59,21 @@ struct Group {
     retries: u32,
 }
 
+/// Fingerprint probe cache: (checked at, method name, probe running).
+type BioCache = std::sync::Arc<std::sync::Mutex<(Option<Instant>, Option<String>, bool)>>;
+
+/// Programs that commonly replace themselves with another program (`exec`).
+fn may_exec(exe: &str) -> bool {
+    let base = lockdot_core::apps::file_name(exe);
+    lockdot_core::apps::is_never_lock(&base)
+        || ["sh", "bash", "dash", "zsh", "fish", "ksh", "env", "nohup", "setsid", "flatpak-spawn", "xdg-open", "gio", "snap", "bwrap", "run", "launcher", "AppRun"]
+            .iter()
+            .any(|n| base == *n || base.starts_with(&format!("{n}-")))
+        || base.ends_with(".sh")
+        || base.ends_with("-wrapper")
+        || base.ends_with("-launcher")
+}
+
 pub struct Engine {
     cfg: Config,
     procs: HashMap<u32, Tracked>,
@@ -74,9 +89,12 @@ pub struct Engine {
     tx: Sender<Msg>,
     #[cfg(target_os = "linux")]
     tray: Option<crate::tray::Handle>,
-    biometric: std::sync::Arc<std::sync::Mutex<(Option<Instant>, Option<String>, bool)>>,
+    biometric: BioCache,
     first_scan: bool,
     last_exe_check: Instant,
+    /// Newest pid seen at the last full scan (skip scans when nothing started).
+    last_pid: Option<u32>,
+    last_full_scan: Instant,
     last_heartbeat: Instant,
     last_helper_sync: Vec<String>,
     quit: bool,
@@ -102,6 +120,8 @@ impl Engine {
             biometric: Default::default(),
             first_scan: true,
             last_exe_check: Instant::now(),
+            last_pid: None,
+            last_full_scan: Instant::now(),
             last_heartbeat: Instant::now().checked_sub(Duration::from_secs(3600)).unwrap_or_else(Instant::now),
             last_helper_sync: vec![],
             quit: false,
@@ -129,7 +149,23 @@ impl Engine {
                 Err(RecvTimeoutError::Disconnected) => break,
             }
             if last_scan.elapsed() >= tick {
-                self.scan(false);
+                // Cheap check first: if no process started, a full scan only
+                // needs to run about once a second (to notice exits and execs).
+                let newest = os::last_pid();
+                let now = Instant::now();
+                // Young processes may still `exec` into an app: keep watching them every tick.
+                let young = self.procs.values().any(|t| (t.app.is_none() || t.inherited) && now.duration_since(t.first_seen) < YOUNG);
+                let idle = !young
+                    && newest.is_some()
+                    && newest == self.last_pid
+                    && self.last_full_scan.elapsed() < SLOW_TICK
+                    // An app process quit: notice it now (relock on exit), not in a second.
+                    && self.app_pids.values().flatten().all(|p| os::is_alive(*p));
+                if !idle {
+                    self.last_pid = newest;
+                    self.last_full_scan = Instant::now();
+                    self.scan(false);
+                }
                 self.housekeeping();
                 last_scan = Instant::now();
             }
@@ -203,13 +239,11 @@ impl Engine {
         // Gone processes.
         let gone: Vec<u32> = self.procs.keys().filter(|p| !alive.contains(p)).copied().collect();
         for pid in gone {
-            if let Some(t) = self.procs.remove(&pid) {
-                if let Some(app) = t.app {
-                    if let Some(set) = self.app_pids.get_mut(&app) {
+            if let Some(t) = self.procs.remove(&pid)
+                && let Some(app) = t.app
+                    && let Some(set) = self.app_pids.get_mut(&app) {
                         set.remove(&pid);
                     }
-                }
-            }
             for g in self.groups.values_mut() {
                 g.pids.remove(&pid);
             }
@@ -227,8 +261,9 @@ impl Engine {
             let recheck = match self.procs.get(&pid) {
                 None => true,
                 Some(t) if (t.app.is_none() || t.inherited) && now.duration_since(t.first_seen) < YOUNG => true,
-                Some(t) if exe_check && (t.app.is_none() || t.inherited) => {
-                    t.exe.is_some() && os::proc_exe(pid).is_some_and(|e| Some(&e) != t.exe.as_ref())
+                // Only shells, interpreters and launchers `exec` into other programs.
+                Some(t) if exe_check && (t.app.is_none() || t.inherited) && t.exe.as_deref().is_some_and(may_exec) => {
+                    os::proc_exe(pid).is_some_and(|e| Some(&e) != t.exe.as_ref())
                 }
                 _ => false,
             };
@@ -245,23 +280,21 @@ impl Engine {
             let mut inherited = false;
             if app.is_none() {
                 // Children of a tracked app belong to it.
-                if let Some(parent_app) = self.procs.get(&info.ppid).and_then(|t| t.app.clone()) {
-                    if !matches!(self.status.get(&parent_app), None | Some(Status::Locked)) {
+                if let Some(parent_app) = self.procs.get(&info.ppid).and_then(|t| t.app.clone())
+                    && !matches!(self.status.get(&parent_app), None | Some(Status::Locked)) {
                         app = Some(parent_app);
                         inherited = true;
                     }
-                }
             }
             let first_seen = self.procs.get(&pid).map(|t| t.first_seen).unwrap_or(now);
             self.procs.insert(pid, Tracked { app: app.clone(), first_seen, inherited, exe: info.exe.clone() });
             if old == app {
                 continue;
             }
-            if let Some(o) = old {
-                if let Some(set) = self.app_pids.get_mut(&o) {
+            if let Some(o) = old
+                && let Some(set) = self.app_pids.get_mut(&o) {
                     set.remove(&pid);
                 }
-            }
             if let Some(id) = app {
                 self.app_pids.entry(id.clone()).or_default().insert(pid);
                 self.on_new_process(&id, pid, locked.contains(&id), adopt);
@@ -339,8 +372,8 @@ impl Engine {
         let mut exited = vec![];
         let mut reopen = vec![];
         for (id, g) in self.groups.iter_mut() {
-            if let Some(c) = g.child.as_mut() {
-                if let Ok(Some(_)) = c.try_wait() {
+            if let Some(c) = g.child.as_mut()
+                && let Ok(Some(_)) = c.try_wait() {
                     g.child = None;
                     g.conn = None;
                     // Exited without Cancel or unlock: it crashed. Show it again a couple of times.
@@ -351,7 +384,6 @@ impl Engine {
                         exited.push(*id);
                     }
                 }
-            }
         }
         for id in reopen {
             self.open_prompt(id);
@@ -594,11 +626,16 @@ impl Engine {
         (false, Response::Verified { ok: false, attempts_left: self.attempts_left(), wait_secs })
     }
 
-    /// Fingerprint availability, probed on a background thread (it can be slow).
+    /// Fingerprint method to offer: only when available and turned on.
     fn biometric_name(&mut self) -> Option<String> {
         if !self.cfg.security.biometrics {
             return None;
         }
+        self.biometric_available()
+    }
+
+    /// Fingerprint availability, probed on a background thread (it can be slow).
+    fn biometric_available(&mut self) -> Option<String> {
         let mut b = self.biometric.lock().unwrap();
         let stale = b.0.is_none_or(|at| at.elapsed() > Duration::from_secs(60));
         if stale && !b.2 {
@@ -669,6 +706,12 @@ impl Engine {
     }
 
     fn set_profile(&mut self, name: &str) {
+        // Start from what is on disk so changes saved by the app are kept
+        // (but never from an unreadable file over a good config).
+        let disk = Config::load();
+        if disk.is_set_up() || !self.cfg.is_set_up() {
+            self.cfg = disk;
+        }
         let Some(p) = self.cfg.profiles.iter().find(|p| p.name == name).cloned() else { return };
         self.cfg.active_profile = p.name.clone();
         let _ = self.cfg.save();
@@ -736,14 +779,13 @@ impl Engine {
             }
             Request::Verify { prompt, secret } => {
                 let (ok, resp) = self.check_secret(&secret, false);
-                if ok {
-                    if let Some(g) = prompt {
+                if ok
+                    && let Some(g) = prompt {
                         // Reply first so the lock screen closes cleanly, then resume.
                         let _ = reply.send(resp);
                         self.unlock_group(g);
                         return None;
                     }
-                }
                 resp
             }
             Request::Cancel { prompt } => {
@@ -778,7 +820,8 @@ impl Engine {
                 if let Err(m) = secret::validate(lock_type, &new_secret) {
                     return Some(Response::Error { message: m.into() });
                 }
-                let mut next = self.cfg.clone();
+                let disk = Config::load();
+                let mut next = if disk.is_set_up() { disk } else { self.cfg.clone() };
                 next.lock_type = lock_type;
                 next.pin_length = if lock_type == secret::LockType::Pin { new_secret.len() as u32 } else { 0 };
                 next.secret_hash = Some(secret::hash(&new_secret));
@@ -790,7 +833,8 @@ impl Engine {
                 resp
             }
             Request::Pause { secret, minutes } => {
-                let (ok, resp) = if self.cfg.is_set_up() { self.check_secret(&secret, false) } else { (true, Response::Verified { ok: true, attempts_left: 0, wait_secs: 0 }) };
+                // Turning protection back on never needs the secret.
+                let (ok, resp) = if self.cfg.is_set_up() && minutes > 0 { self.check_secret(&secret, false) } else { (true, Response::Verified { ok: true, attempts_left: 0, wait_secs: 0 }) };
                 if !ok {
                     return Some(resp);
                 }
@@ -883,7 +927,7 @@ impl Engine {
             protected_apps: self.cfg.locked_apps().len() as u32,
             waiting,
             unlocked,
-            biometric: self.biometric_name(),
+            biometric: self.biometric_available(),
             helper_active: helper_active(),
             tamper_warning: self.tamper_warning.clone(),
             lock_type: self.cfg.lock_type.as_str().into(),

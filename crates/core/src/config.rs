@@ -234,9 +234,16 @@ impl Config {
             self.apps.push(rule);
         }
         if self.profile().lock_everything {
-            // In a lock-everything profile, toggling edits the first normal profile.
-            if let Some(first) = self.profiles.iter_mut().find(|p| !p.lock_everything) {
-                toggle(&mut first.apps, &id, locked);
+            // In a lock-everything profile: locking adds the app to the first
+            // normal profile, unlocking removes it from every profile.
+            if locked {
+                if let Some(first) = self.profiles.iter_mut().find(|p| !p.lock_everything) {
+                    toggle(&mut first.apps, &id, true);
+                }
+            } else {
+                for p in self.profiles.iter_mut() {
+                    toggle(&mut p.apps, &id, false);
+                }
             }
         } else {
             toggle(&mut self.profile_mut().apps, &id, locked);

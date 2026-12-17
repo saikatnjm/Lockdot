@@ -64,63 +64,99 @@ component TypeCard inherits Card {
 }
 
 // PIN / pattern / password entry with a title, used by setup, gate and change.
-export component EntryPanel inherits VerticalLayout {
+// Works with the keyboard too: digits, Backspace, Enter and Escape (back).
+export component EntryPanel inherits FocusScope {
     in property <bool> allow-back: true;
+    property <string> mode: Ui.entry-mode;
+    init => {
+        if (Ui.entry-mode != "password") { self.focus(); }
+    }
+    changed mode => {
+        if (root.mode != "password") { root.focus(); }
+    }
+    key-pressed(e) => {
+        if (e.text == Key.Escape) {
+            if (root.allow-back) { Ui.entry-back(); }
+            return accept;
+        }
+        if (Ui.entry-mode != "pin" || Ui.wait-secs > 0) { return reject; }
+        if (e.text == Key.Backspace) {
+            Ui.entry-delete();
+            return accept;
+        }
+        if (e.text == Key.Return) {
+            Ui.entry-submit();
+            return accept;
+        }
+        if (e.text >= "0" && e.text <= "9" && e.text.character-count == 1) {
+            Ui.entry-digit(e.text);
+            return accept;
+        }
+        reject
+    }
+    // Clicking empty space gives the keyboard back to the PIN pad.
+    TouchArea {
+        clicked => {
+            if (Ui.entry-mode != "password") { root.focus(); }
+        }
+    }
+    VerticalLayout {
     alignment: center;
     spacing: 14px;
     padding: 24px;
-    if root.allow-back: HorizontalLayout {
-        alignment: start;
-        LinkText {
-            text: "Back";
-            clicked => { Ui.entry-back(); }
+        if root.allow-back: HorizontalLayout {
+            alignment: start;
+            LinkText {
+                text: "Back";
+                clicked => { Ui.entry-back(); }
+            }
         }
-    }
-    HorizontalLayout {
-        alignment: center;
-        Image { source: @image-url("logo.svg"); width: 56px; height: 56px; }
-    }
-    Text {
-        text: Ui.entry-title;
-        color: Theme.text;
-        font-size: 22px;
-        font-weight: 700;
-        horizontal-alignment: center;
-        wrap: word-wrap;
-    }
-    Text {
-        text: Ui.wait-secs > 0 ? Ui.wait-text : (Ui.entry-message != "" ? Ui.entry-message : Ui.entry-subtitle);
-        color: Ui.entry-error || Ui.wait-secs > 0 ? Theme.danger : Theme.sub;
-        font-size: 14px;
-        horizontal-alignment: center;
-        wrap: word-wrap;
-    }
-    Rectangle { height: 6px; }
-    entry := SecretEntry {
-        mode: Ui.entry-mode;
-        dark: Theme.dark;
-        enabled: Ui.wait-secs == 0;
-        pin-length: Ui.entry-pin-length;
-        typed: Ui.entry-typed;
-        error: Ui.entry-error;
-        show-bio: Ui.entry-show-bio;
-        lit: Ui.lit;
-        path-cmds: Ui.path-cmds;
-        password <=> Ui.entry-password;
-        digit(d) => { Ui.entry-digit(d); }
-        delete => { Ui.entry-delete(); }
-        submit => { Ui.entry-submit(); }
-        bio => { Ui.entry-bio(); }
-        pattern-down(x, y) => { Ui.pattern-down(x, y); }
-        pattern-move(x, y) => { Ui.pattern-move(x, y); }
-        pattern-up => { Ui.pattern-up(); }
-    }
-    if Ui.entry-mode == "password" || (Ui.entry-mode == "pin" && Ui.entry-pin-length == 0): HorizontalLayout {
-        alignment: center;
-        Button {
-            text: "Continue";
-            width: 200px;
-            clicked => { Ui.entry-submit(); }
+        HorizontalLayout {
+            alignment: center;
+            Image { source: @image-url("logo.svg"); width: 56px; height: 56px; }
+        }
+        Text {
+            text: Ui.entry-title;
+            color: Theme.text;
+            font-size: 22px;
+            font-weight: 700;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+        Text {
+            text: Ui.wait-secs > 0 ? Ui.wait-text : (Ui.entry-message != "" ? Ui.entry-message : Ui.entry-subtitle);
+            color: Ui.entry-error || Ui.wait-secs > 0 ? Theme.danger : Theme.sub;
+            font-size: 14px;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+        Rectangle { height: 6px; }
+        entry := SecretEntry {
+            mode: Ui.entry-mode;
+            dark: Theme.dark;
+            enabled: Ui.wait-secs == 0;
+            pin-length: Ui.entry-pin-length;
+            typed: Ui.entry-typed;
+            error: Ui.entry-error;
+            show-bio: Ui.entry-show-bio;
+            lit: Ui.lit;
+            path-cmds: Ui.path-cmds;
+            password <=> Ui.entry-password;
+            digit(d) => { Ui.entry-digit(d); }
+            delete => { Ui.entry-delete(); }
+            submit => { Ui.entry-submit(); }
+            bio => { Ui.entry-bio(); }
+            pattern-down(x, y) => { Ui.pattern-down(x, y); }
+            pattern-move(x, y) => { Ui.pattern-move(x, y); }
+            pattern-up => { Ui.pattern-up(); }
+        }
+        if Ui.entry-mode == "password" || (Ui.entry-mode == "pin" && Ui.entry-pin-length == 0): HorizontalLayout {
+            alignment: center;
+            Button {
+                text: "Continue";
+                width: 200px;
+                clicked => { Ui.entry-submit(); }
+            }
         }
     }
 }
@@ -321,11 +357,15 @@ export component SetupView inherits Rectangle {
         HorizontalLayout {
             spacing: 12px;
             alignment: center;
-            Toggle { checked <=> Ui.recovery-saved; }
+            saved := Toggle { checked <=> Ui.recovery-saved; }
             Text {
                 text: "I saved it somewhere safe";
                 color: Theme.text;
                 vertical-alignment: center;
+                TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { saved.flip(); }
+                }
             }
         }
         Button {
@@ -403,5 +443,5 @@ export component SetupView inherits Rectangle {
 
 export component GateView inherits Rectangle {
     background: Theme.bg;
-    EntryPanel { allow-back: false; }
+    EntryPanel { allow-back: Ui.gate-can-back; }
 }

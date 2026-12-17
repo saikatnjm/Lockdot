@@ -109,7 +109,8 @@ cargo test
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md).
+See [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md).
+Changes are listed in [CHANGELOG.md](CHANGELOG.md). Security issues: [SECURITY.md](SECURITY.md).
 
 ## License
 
@@ -117,8 +118,4 @@ GPL-3.0-or-later. See [LICENSE](LICENSE).
 
 ## Support
 
-If Lockdot is useful, you can [buy me a coffee](https://buymeacoffee.com/njmsaikat).
-
-## Author
-
-Made by [Saikat Roy](https://saikatroy.netlify.app/).
+If Lockdot is useful, give it a star on GitHub or [buy me a coffee](https://buymeacoffee.com/njmsaikat).

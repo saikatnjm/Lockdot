@@ -1,113 +1,85 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="en" data-theme="mac"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Lockdot: App Lock for Linux, Windows &amp; macOS</title>
-<meta name="description" content="Lock any app on your computer with a PIN, pattern, password or fingerprint, just like on your phone. Free, open source, offline and tiny.">
-<meta name="theme-color" content="#04060c">
+<meta name="description" content="Lock any app on your computer with a PIN, pattern, password or fingerprint, like on your phone. Free, open source, offline, tiny.">
+<meta name="color-scheme" content="light dark">
 <link rel="icon" href="assets/logo.svg" type="image/svg+xml">
+<script>try{var t=localStorage.getItem("lockdot-theme"),u=navigator.userAgent;document.documentElement.dataset.theme=t||(/Win/.test(u)?"win":/Linux|X11|CrOS/.test(u)&&!/Android/.test(u)?"linux":"mac")}catch(e){}</script>
 <link rel="stylesheet" href="assets/style.css">
 <link rel="canonical" href="https://saikatnjm.github.io/Lockdot/">
+<meta name="theme-color" content="#000000">
 <meta property="og:type" content="website"><meta property="og:title" content="Lockdot: lock any app, like on your phone">
 <meta property="og:description" content="PIN, pattern, password or fingerprint app lock for Linux, Windows and macOS. Free, open source, offline.">
 <meta property="og:url" content="https://saikatnjm.github.io/Lockdot/"><meta property="og:image" content="https://saikatnjm.github.io/Lockdot/assets/logo.svg">
 <meta name="twitter:card" content="summary">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Lockdot","operatingSystem":"Linux, Windows, macOS","applicationCategory":"SecurityApplication","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"license":"https://www.gnu.org/licenses/gpl-3.0.html","url":"https://saikatnjm.github.io/Lockdot/","author":{"@type":"Person","name":"Saikat Roy","url":"https://saikatroy.netlify.app/"}}</script>
 </head><body>
-<canvas id="fx" aria-hidden="true"></canvas>
-<header class="top"><div class="w"><a class="brand" href="./"><img src="assets/logo.svg" alt="" width="28" height="28">LOCKDOT</a>
-<nav><a href="./#features">Features</a><a href="./#compare">Compare</a><a href="./#faq">FAQ</a><a href="./#about">About</a>
-<a class="star" href="https://github.com/saikatnjm/Lockdot" rel="noopener">&#9733; Star</a></nav></div></header>
+<div class="glow" aria-hidden="true"></div><canvas id="fx" aria-hidden="true"></canvas>
+<header class="top"><div class="w">
+<a class="brand" href="./"><svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e6ff7a"/><stop offset="1" stop-color="#7ee0a5"/></linearGradient></defs><rect width="32" height="32" rx="8" fill="url(#lg)"/><g fill="#0b0d06"><circle cx="10" cy="10" r="2.2"/><circle cx="16" cy="10" r="2.2"/><circle cx="22" cy="10" r="2.2"/><circle cx="10" cy="16" r="2.2"/><circle cx="16" cy="16" r="2.2"/><circle cx="22" cy="16" r="2.2"/><circle cx="10" cy="22" r="2.2"/><circle cx="16" cy="22" r="2.2"/><circle cx="22" cy="22" r="2.2" opacity=".45"/></g></svg>Lockdot</a>
+<nav><a href="./#features">Features</a><a href="./#compare">Compare</a><a href="./#faq">FAQ</a><a href="./#about">About</a></nav>
+<div class="right">
+<div class="seg themes" role="group" aria-label="Site theme">
+<button type="button" data-t="mac" aria-pressed="false" title="macOS style"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M16.4 12.6c0-2.4 2-3.5 2.1-3.6-1.1-1.7-2.9-1.9-3.5-1.9-1.5-.2-2.9.9-3.6.9-.8 0-1.9-.9-3.1-.8-1.6 0-3.1.9-3.9 2.4-1.7 2.9-.4 7.2 1.2 9.6.8 1.2 1.7 2.4 3 2.4 1.2 0 1.6-.8 3.1-.8s1.8.8 3.1.8c1.3 0 2.1-1.2 2.9-2.3.9-1.3 1.3-2.6 1.3-2.7-.1 0-2.6-1-2.6-4zM14 5.6c.7-.8 1.1-1.9 1-3-1 0-2.1.7-2.8 1.5-.6.7-1.2 1.8-1 2.9 1.1.1 2.1-.6 2.8-1.4z"/></svg><span>macOS</span></button>
+<button type="button" data-t="linux" aria-pressed="false" title="Linux terminal style"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c-2 0-3 1.8-3 4v2c0 1.2-1.6 2.8-2.4 4.6C5.8 15.4 5 17 6 18.5M12 3c2 0 3 1.8 3 4v2c0 1.2 1.6 2.8 2.4 4.6.8 1.8 1.6 3.4.6 4.9M8 21c1-1.5 2.4-2 4-2s3 .5 4 2M10.5 7.5h.01M13.5 7.5h.01M10.5 10c.6.6 2.4.6 3 0"/></svg><span>Linux</span></button>
+<button type="button" data-t="win" aria-pressed="false" title="Windows style"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5.5 10.5 4.5v7H3zM12 4.3 21 3v8.5h-9zM3 12.5h7.5v7L3 18.5zM12 12.5h9V21l-9-1.3z"/></svg><span>Windows</span></button>
+</div>
+<a class="star" href="https://github.com/saikatnjm/Lockdot" rel="noopener" aria-label="Star Lockdot on GitHub"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></svg><span>Star</span></a>
+</div></div></header>
 <main class="w">
 <div class="hero">
-<div>
-<span class="tag"><i></i>v0.1 &middot; open source</span>
-<h1><span class="scr" data-scr>Lock any app.</span><br><span class="grad">Like your phone.</span></h1>
-<p class="lead">PIN, pattern, password or fingerprint. Lockdot freezes a locked app the moment it opens and asks who you are.</p>
-<div class="btns" id="dl">
-<a class="btn" data-os="linux" href="https://github.com/saikatnjm/Lockdot/releases/latest"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg>Linux</a><a class="btn" data-os="windows" href="https://github.com/saikatnjm/Lockdot/releases/latest"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg>Windows</a><a class="btn" data-os="mac" href="https://github.com/saikatnjm/Lockdot/releases/latest"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg>macOS</a>
+<span class="eyebrow"><i></i>Free &middot; Open source &middot; v0.1</span>
+<h1><span>Lock any app.</span><br><span class="grad">Like your phone.</span></h1>
+<p class="lead">PIN, pattern, password or fingerprint, for every app on your computer.</p>
+<div class="cta-row"><a class="btn" id="dlbtn" href="https://github.com/saikatnjm/Lockdot/releases/latest"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg><span>Download</span></a><a class="btn o" href="https://github.com/saikatnjm/Lockdot" rel="noopener"><svg style="width:17px;height:17px" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></svg>Star on GitHub</a></div>
+<p class="other">Also for <a href="https://github.com/saikatnjm/Lockdot/releases/latest" data-o="a">Linux</a> &middot; <a href="https://github.com/saikatnjm/Lockdot/releases/latest" data-o="b">Windows</a></p>
+
+<div class="demo">
+<div class="win" id="win" role="img" aria-label="Animated demo: a locked app asks for a PIN, pattern, password or fingerprint">
+<div class="bar"><span class="lights"><i></i><i></i><i></i></span><span class="ttl" id="wttl">Firefox</span><span class="gctl"><i></i></span><span class="wctl"><svg viewBox="0 0 12 12"><path d="M1 6h10"/></svg><svg viewBox="0 0 12 12"><rect x="1.5" y="1.5" width="9" height="9"/></svg><svg viewBox="0 0 12 12"><path d="M1.5 1.5l9 9m0-9-9 9"/></svg></span></div>
+<div class="body">
+<div class="fake" aria-hidden="true"><div class="side"></div><div class="main"><div class="row" style="width:60%"></div><div class="row big"></div><div class="row"></div><div class="row" style="width:80%"></div><div class="row" style="width:45%"></div></div></div>
+<div class="lock">
+<div class="appic"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M4 12h16M12 4a12 12 0 0 1 0 16M12 4a12 12 0 0 0 0 16"/></svg></div>
+<div class="who">Firefox is locked</div><div class="st" id="mst">Enter your PIN</div>
+<div class="mth on" data-m="pin"><div class="dots"><i></i><i></i><i></i><i></i></div>
+<div class="keys"><b>1</b><b>2</b><b>3</b><b>4</b><b>5</b><b>6</b><b>7</b><b>8</b><b>9</b><b class="n"></b><b>0</b><b class="n"></b></div></div>
+<div class="mth" data-m="pattern"><svg class="pat" viewBox="0 0 170 170"><path d="M25 25 L85 25 L145 25 L85 85 L25 145 L85 145 L145 145"/>
+<circle cx="25" cy="25" r="7"/><circle cx="85" cy="25" r="7"/><circle cx="145" cy="25" r="7"/><circle cx="25" cy="85" r="7"/><circle cx="85" cy="85" r="7"/><circle cx="145" cy="85" r="7"/><circle cx="25" cy="145" r="7"/><circle cx="85" cy="145" r="7"/><circle cx="145" cy="145" r="7"/></svg></div>
+<div class="mth" data-m="password"><div class="pw"><span id="pwd"></span><span class="cur"></span></div><p class="hint">Press Enter to unlock</p></div>
+<div class="mth" data-m="finger"><div class="fp"><svg viewBox="0 0 24 24"><path d="M6.5 6.5A7.5 7.5 0 0 1 19.5 12v1M4.5 10a7.5 7.5 0 0 0-.3 2.2M12 7.5a4.5 4.5 0 0 1 4.5 4.5c0 2.5-.5 5-1.5 7M7.5 12a4.5 4.5 0 0 1 2-3.7M7.5 12c0 3-1 5-2 6.5M12 12c0 3.5-1 6.5-3 8.5M12 12v1.5"/></svg></div><p class="hint">Touch the fingerprint reader</p></div>
+</div></div></div>
+<div class="seg" id="ways" role="group" aria-label="Unlock method">
+<button type="button" data-m="pin" aria-pressed="true">PIN</button><button type="button" data-m="pattern" aria-pressed="false">Pattern</button><button type="button" data-m="password" aria-pressed="false">Password</button><button type="button" data-m="finger" aria-pressed="false">Fingerprint</button>
 </div>
-<p class="meta"><b>&#9679;</b> free forever &middot; no account &middot; 100% offline</p>
-</div>
-<div class="mock" id="mock" role="img" aria-label="Animated Lockdot lock screen asking for a PIN">
-<div class="app"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M4 12h16M12 4a12 12 0 0 1 0 16M12 4a12 12 0 0 0 0 16"/></svg></div>
-<div class="who">Firefox is locked</div><div class="st" id="mst">encrypted &middot; enter pin</div>
-<div class="dots"><i></i><i></i><i></i><i></i></div>
-<div class="keys"><b>1</b><b>2</b><b>3</b><b>4</b><b>5</b><b>6</b><b>7</b><b>8</b><b>9</b><b class="n">Cancel</b><b>0</b><b class="n">Delete</b></div>
 </div>
 </div>
 
-<div class="stats rv"><div><strong>~11&nbsp;MB</strong><span>engine memory</span></div><div><strong>~0%</strong><span>cpu when idle</span></div><div><strong>0</strong><span>network calls</span></div><div><strong>3</strong><span>platforms</span></div></div>
+<div class="nums rv"><div><strong>~11 MB</strong><span>memory</span></div><div><strong>~0%</strong><span>CPU when idle</span></div><div><strong>0</strong><span>network calls</span></div><div><strong>3</strong><span>platforms</span></div></div>
 
-<section id="features">
-<p class="k" data-scr>// key features</p>
-<h2 class="rv">Everything an app lock should do. <span class="grad">Nothing it shouldn't.</span></h2>
-<div class="bento">
-<div class="b w2 h2 rv"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M4.5 7.5l15 9M19.5 7.5l-15 9"/></svg><h3>Freeze, then ask</h3><p>A locked app is paused the instant it starts. Unlock and it carries on. Cancel and it closes.</p>
-<pre class="term" style="margin-top:auto;padding-top:22px">$ firefox
-<b>[lockdot]</b> firefox started  pid 48213
-<b>[lockdot]</b> state  <em>FROZEN</em>
-<b>[lockdot]</b> pin   &#9679;&#9679;&#9679;&#9679;  <em>OK</em>
-<b>[lockdot]</b> state  <em>RUNNING</em>  unlocked</pre></div>
-<div class="b w2 rv"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><h3>Unlock your way</h3><p>Just like your phone.</p><div class="pills"><span>PIN</span><span>Pattern</span><span>Password</span><span>Fingerprint</span><span>Windows Hello</span><span>Touch ID</span></div></div>
-<div class="b rv"><div class="big">11<span style="font-size:.45em">MB</span></div><h3>Featherweight</h3><p>Rust engine. No Electron.</p></div>
-<div class="b rv"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><h3>Smart re-lock</h3><p>On close, timer, screen lock or sleep.</p></div>
-<div class="b rv"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-3.5 3-6 6-6s6 2.5 6 6M17 5a3 3 0 0 1 0 6m2 3c1.5 1 2 3 2 6"/></svg><h3>Profiles</h3><p>Personal, Work, Guest.</p></div>
-<div class="b rv"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4m6-4v4"/></svg><h3>Schedules</h3><p>Games locked 20:00 to 07:00.</p></div>
-<div class="b rv"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg><h3>Intruder photo</h3><p>Wrong PIN? Smile. Stays on your PC.</p></div>
-<div class="b rv"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/><path d="M9 12l2 2 4-4"/></svg><h3>Lock the locker</h3><p>Settings and quit need your PIN.</p></div>
-<div class="b w2 rv"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3 5 14h6l-1 7 8-11h-6z"/></svg><h3>Lock everything, instantly</h3><p>One click in the tray, or <code>Ctrl+Alt+K</code>. Wrong tries lock you out, longer each time.</p></div>
-<div class="b w2 rv"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="m7 9 3 3-3 3m6 0h4"/></svg><h3>Strict mode for Linux</h3><p>Optional root helper blocks a locked program before it even runs. Default mode needs no root.</p></div>
-</div>
-</section>
+<section id="features"><span class="k">Features</span><h2 class="rv">Everything you know from your phone.</h2><div class="tiles"><div class="t rv"><span class="ib"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H6v16h4zM18 4h-4v16h4z"/></svg></span><b>Freeze on launch</b><small>Paused before it shows</small></div><div class="t rv"><span class="ib"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></span><b>4 ways to unlock</b><small>PIN, pattern, password, finger</small></div><div class="t rv"><span class="ib"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg></span><b>Auto re-lock</b><small>On close, timer or sleep</small></div><div class="t rv"><span class="ib"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-3.5 3-6 6-6s6 2.5 6 6M17 5a3 3 0 0 1 0 6m2 3c1.5 1 2 3 2 6"/></svg></span><b>Profiles</b><small>Personal, Work, Guest</small></div><div class="t rv"><span class="ib"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4m6-4v4"/></svg></span><b>Schedules</b><small>Lock by time and day</small></div><div class="t rv"><span class="ib"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></span><b>Intruder photo</b><small>Never leaves your PC</small></div><div class="t rv"><span class="ib"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/><path d="M9 12l2 2 4-4"/></svg></span><b>Lock the locker</b><small>Settings need your PIN</small></div><div class="t rv"><span class="ib"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3 5 14h6l-1 7 8-11h-6z"/></svg></span><b>Lock all</b><small>One key: Ctrl+Alt+K</small></div><div class="t rv"><span class="ib"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span><b>Wrong-try lockout</b><small>Longer every time</small></div><div class="t rv"><span class="ib"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="12" r="3.5"/><path d="M11.5 12H21m-3 0v3m-3-3v2"/></svg></span><b>Recovery code</b><small>Never locked out</small></div><div class="t rv"><span class="ib"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="m7 9 3 3-3 3m6 0h4"/></svg></span><b>Strict mode</b><small>Blocks before exec (Linux)</small></div><div class="t rv"><span class="ib"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><path d="M3 3l18 18"/></svg></span><b>100% offline</b><small>No account, no tracking</small></div></div></section>
 
-<section id="compare">
-<p class="k" data-scr>// compare</p>
-<h2 class="rv">Why Lockdot?</h2>
-<div class="tbl rv"><table>
-<thead><tr><th></th><th class="us">Lockdot</th><th>Script lockers<br>(Linux)</th><th>Paid lockers<br>(Windows)</th><th>Built-in limits<br>(Screen Time etc.)</th></tr></thead>
-<tbody><tr><td>Linux, Windows and macOS</td><td class="us"><i class="y" title="Yes"></i></td><td><i class="p" title="Partly"></i></td><td><i class="p" title="Partly"></i></td><td><i class="p" title="Partly"></i></td></tr><tr><td>Phone-style PIN and pattern</td><td class="us"><i class="y" title="Yes"></i></td><td><i class="n" title="No"></i></td><td><i class="p" title="Partly"></i></td><td><i class="n" title="No"></i></td></tr><tr><td>Fingerprint, Hello, Touch ID</td><td class="us"><i class="y" title="Yes"></i></td><td><i class="n" title="No"></i></td><td><i class="p" title="Partly"></i></td><td><i class="p" title="Partly"></i></td></tr><tr><td>Stops the app before you see it</td><td class="us"><i class="y" title="Yes"></i></td><td><i class="p" title="Partly"></i></td><td><i class="y" title="Yes"></i></td><td><i class="y" title="Yes"></i></td></tr><tr><td>Profiles and schedules</td><td class="us"><i class="y" title="Yes"></i></td><td><i class="n" title="No"></i></td><td><i class="p" title="Partly"></i></td><td><i class="y" title="Yes"></i></td></tr><tr><td>Intruder photo</td><td class="us"><i class="y" title="Yes"></i></td><td><i class="n" title="No"></i></td><td><i class="p" title="Partly"></i></td><td><i class="n" title="No"></i></td></tr><tr><td>Free and open source</td><td class="us"><i class="y" title="Yes"></i></td><td><i class="y" title="Yes"></i></td><td><i class="n" title="No"></i></td><td><i class="p" title="Partly"></i></td></tr><tr><td>Offline, no account</td><td class="us"><i class="y" title="Yes"></i></td><td><i class="y" title="Yes"></i></td><td><i class="p" title="Partly"></i></td><td><i class="p" title="Partly"></i></td></tr><tr><td>Native and tiny</td><td class="us"><i class="y" title="Yes"></i></td><td><i class="y" title="Yes"></i></td><td><i class="p" title="Partly"></i></td><td><i class="y" title="Yes"></i></td></tr></tbody></table></div>
-<div class="legend"><span><i class="y"></i>yes</span><span><i class="p"></i>partly / some</span><span><i class="n"></i>no</span></div>
-</section>
+<section id="how"><span class="k">Setup</span><h2 class="rv">Ready in 30 seconds.</h2>
+<div class="flow rv"><span class="s"><em>1</em>Pick a PIN</span><span class="arr">&rarr;</span><span class="s"><em>2</em>Tick your apps</span><span class="arr">&rarr;</span><span class="s"><em>3</em>Done</span></div></section>
 
-<section id="how">
-<p class="k" data-scr>// how it works</p>
-<h2 class="rv">Set up in 30 seconds.</h2>
-<ol class="steps">
-<li class="rv"><h3>Pick a PIN</h3><p>Or a pattern, password or fingerprint. Save the recovery code.</p></li>
-<li class="rv"><h3>Tick your apps</h3><p>Lockdot finds every app on your computer. Search and toggle.</p></li>
-<li class="rv"><h3>Done</h3><p>A tiny engine watches quietly. Locked apps ask before they open.</p></li>
-</ol>
-</section>
+<section id="compare"><span class="k">Compare</span><h2 class="rv">Why Lockdot?</h2>
+<div class="tbl rv"><table><thead><tr><th></th><th class="us">Lockdot</th><th>Script lockers<small>Linux</small></th><th>Paid lockers<small>Windows</small></th><th>Built-in limits<small>Screen Time etc.</small></th></tr></thead><tbody><tr><td>Linux + Windows + macOS</td><td class="us"><i class="y" title="Yes"></i></td><td><i class="p" title="Partly"></i></td><td><i class="p" title="Partly"></i></td><td><i class="p" title="Partly"></i></td></tr><tr><td>PIN and pattern</td><td class="us"><i class="y" title="Yes"></i></td><td><i class="n" title="No"></i></td><td><i class="p" title="Partly"></i></td><td><i class="n" title="No"></i></td></tr><tr><td>Fingerprint / Hello / Touch ID</td><td class="us"><i class="y" title="Yes"></i></td><td><i class="n" title="No"></i></td><td><i class="p" title="Partly"></i></td><td><i class="p" title="Partly"></i></td></tr><tr><td>Stops app before it shows</td><td class="us"><i class="y" title="Yes"></i></td><td><i class="p" title="Partly"></i></td><td><i class="y" title="Yes"></i></td><td><i class="y" title="Yes"></i></td></tr><tr><td>Profiles and schedules</td><td class="us"><i class="y" title="Yes"></i></td><td><i class="n" title="No"></i></td><td><i class="p" title="Partly"></i></td><td><i class="y" title="Yes"></i></td></tr><tr><td>Intruder photo</td><td class="us"><i class="y" title="Yes"></i></td><td><i class="n" title="No"></i></td><td><i class="p" title="Partly"></i></td><td><i class="n" title="No"></i></td></tr><tr><td>Free and open source</td><td class="us"><i class="y" title="Yes"></i></td><td><i class="y" title="Yes"></i></td><td><i class="n" title="No"></i></td><td><i class="p" title="Partly"></i></td></tr><tr><td>Offline, no account</td><td class="us"><i class="y" title="Yes"></i></td><td><i class="y" title="Yes"></i></td><td><i class="p" title="Partly"></i></td><td><i class="p" title="Partly"></i></td></tr><tr><td>Native and tiny</td><td class="us"><i class="y" title="Yes"></i></td><td><i class="y" title="Yes"></i></td><td><i class="p" title="Partly"></i></td><td><i class="y" title="Yes"></i></td></tr></tbody></table></div>
+<div class="legend"><span><i class="y"></i>Yes</span><span><i class="p"></i>Partly</span><span><i class="n"></i>No</span></div></section>
 
-<section id="faq">
-<p class="k" data-scr>// faq</p>
-<h2 class="rv">Straight answers.</h2>
-<div class="faq">
-<details class="rv"><summary>Is it real security?</summary><p>It's a privacy lock: it keeps family, friends and coworkers out. An admin or root user can still stop it, and Lockdot tells you if that happened.</p></details>
-<details class="rv"><summary>Does it collect data?</summary><p>No. No account, no cloud, no telemetry. Everything stays on your computer. <a href="privacy.html">Privacy</a>.</p></details>
-<details class="rv"><summary>Forgot my PIN?</summary><p>Use the recovery code you saved during setup, right from the lock screen.</p></details>
-<details class="rv"><summary>Does it encrypt my files?</summary><p>No. It locks apps. For files, turn on your system's disk encryption.</p></details>
-<details class="rv"><summary>GNOME on Wayland?</summary><p>Works. Wayland can't force windows on top, so the frozen app may show behind the lock screen. The tray needs the AppIndicator extension (on by default in Ubuntu).</p></details>
-<details class="rv"><summary>Windows and macOS?</summary><p>Supported, but newer than Linux and no tray icon yet. macOS build is unsigned: right-click, Open.</p></details>
-</div>
-</section>
+<section id="faq"><span class="k">FAQ</span><h2 class="rv">Quick answers.</h2><div class="faq">
+<details class="rv"><summary>Is it real security?</summary><p>It's a privacy lock for family, friends and coworkers. An admin can still stop it, and Lockdot tells you if that happened.</p></details>
+<details class="rv"><summary>Does it collect data?</summary><p>No. No account, no cloud, no telemetry. <a href="privacy.html">Privacy</a></p></details>
+<details class="rv"><summary>Forgot my PIN?</summary><p>Use the recovery code from setup, right on the lock screen.</p></details>
+<details class="rv"><summary>GNOME on Wayland?</summary><p>Works. The frozen app's window may show behind the lock screen. Tray needs AppIndicator (on in Ubuntu).</p></details>
+<details class="rv"><summary>Windows and macOS?</summary><p>Supported, newer than Linux, no tray icon yet. macOS: right-click, Open the first time.</p></details>
+</div></section>
 
-<section id="about">
-<p class="k" data-scr>// about</p>
-<h2 class="rv">Made by one human and a very slow sloth.</h2>
-<div class="about">
-<div class="b rv"><p>Hi, I'm <a href="https://saikatroy.netlify.app/" rel="noopener">Saikat Roy</a>. Phones have had app locks for years, desktops never got a good one, so I built Lockdot: free, open source and light enough to forget it's there.</p>
-<div class="small-links"><a href="https://github.com/saikatnjm/Lockdot" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></svg>Star on GitHub</a><a href="https://buymeacoffee.com/njmsaikat" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h13v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM17 9h2a2 2 0 0 1 0 4h-2M7 3v2m4-2v2"/></svg>Buy me a coffee</a><a href="https://github.com/saikatnjm/Lockdot/issues" rel="noopener">Report a bug</a></div></div>
-<div class="b rv"><pre class="term">$ lockdot status
-Lockdot 0.1.0 &mdash; protection <em>ON</em>
-Profile: Personal &middot; 6 apps locked
-Biometric: fingerprint reader
-Strict mode: off</pre></div>
-</div>
-</section>
+<section id="about"><span class="k">About</span><h2 class="rv">Free. Open. Yours.</h2>
+<div class="about rv"><div><p>Phones have app locks. Desktops did not have a good one. Lockdot is free, GPL-3.0, with no account, no ads and no tracking.</p>
+<div class="chips"><a href="https://github.com/saikatnjm/Lockdot" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></svg>Star on GitHub</a><a href="https://buymeacoffee.com/njmsaikat" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h13v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM17 9h2a2 2 0 0 1 0 4h-2M7 3v2m4-2v2"/></svg>Buy me a coffee</a><a href="https://github.com/saikatnjm/Lockdot/issues" rel="noopener">Report a bug</a></div></div></div></section>
 
-<div class="cta rv"><p class="k" data-scr>// ready</p><h2>Lock your first app <span class="grad">now.</span></h2>
-<div class="btns"><a class="btn" href="https://github.com/saikatnjm/Lockdot/releases/latest"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg>Download Lockdot</a><a class="btn o" href="https://github.com/saikatnjm/Lockdot" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></svg>Star on GitHub</a></div></div>
+<div class="final rv"><h2>Lock your first app <span class="grad">now.</span></h2><a class="btn" href="https://github.com/saikatnjm/Lockdot/releases/latest"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg>Download Lockdot</a></div>
 </main>
-<footer><div class="w"><span>LOCKDOT &middot; GPL-3.0-or-later &middot; made by <a href="https://saikatroy.netlify.app/" rel="noopener">Saikat Roy</a></span>
+<footer><div class="w"><span>Lockdot &middot; GPL-3.0</span>
 <span class="fl"><a href="https://github.com/saikatnjm/Lockdot" rel="noopener">&#9733; Star on GitHub</a><a href="https://buymeacoffee.com/njmsaikat" rel="noopener">Buy me a coffee</a><a href="privacy.html">Privacy</a></span></div></footer>
 <script src="assets/app.js" defer></script></body></html>
