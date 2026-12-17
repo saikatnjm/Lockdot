@@ -36,6 +36,9 @@ const MAX_LOCKOUT_SECS: u64 = 15 * 60;
 struct Tracked {
     app: Option<String>,
     first_seen: Instant,
+    /// App came from the parent, not from matching this process itself.
+    inherited: bool,
+    exe: Option<String>,
 }
 
 enum Status {
@@ -53,6 +56,7 @@ struct Group {
     child: Option<Child>,
     helper_replies: Vec<Sender<Response>>,
     created: Instant,
+    retries: u32,
 }
 
 pub struct Engine {
@@ -70,7 +74,9 @@ pub struct Engine {
     tx: Sender<Msg>,
     #[cfg(target_os = "linux")]
     tray: Option<crate::tray::Handle>,
-    biometric: Option<(Instant, Option<String>)>,
+    biometric: std::sync::Arc<std::sync::Mutex<(Option<Instant>, Option<String>, bool)>>,
+    first_scan: bool,
+    last_exe_check: Instant,
     last_heartbeat: Instant,
     last_helper_sync: Vec<String>,
     quit: bool,
@@ -93,8 +99,10 @@ impl Engine {
             tx,
             #[cfg(target_os = "linux")]
             tray: None,
-            biometric: None,
-            last_heartbeat: Instant::now() - Duration::from_secs(3600),
+            biometric: Default::default(),
+            first_scan: true,
+            last_exe_check: Instant::now(),
+            last_heartbeat: Instant::now().checked_sub(Duration::from_secs(3600)).unwrap_or_else(Instant::now),
             last_helper_sync: vec![],
             quit: false,
         }
@@ -103,10 +111,14 @@ impl Engine {
     pub fn run(mut self, rx: Receiver<Msg>) {
         #[cfg(target_os = "linux")]
         {
-            self.tray = crate::tray::start(self.tx.clone(), self.tray_state());
+            if std::env::var_os("LOCKDOT_NO_TRAY").is_none() {
+                self.tray = crate::tray::start(self.tx.clone(), self.tray_state());
+            }
         }
-        // First scan: apps already open when protection starts are frozen too.
+        // First scan: apps already open when protection starts are frozen too
+        // (but never closed if the lock screen is cancelled).
         self.scan(false);
+        self.first_scan = false;
         let mut last_scan = Instant::now();
         while !self.quit && !crate::terminated() {
             let tick = if self.cfg.locked_apps().is_empty() || self.paused() { SLOW_TICK } else { FAST_TICK };
@@ -142,11 +154,28 @@ impl Engine {
         self.cfg.app(id).map(|a| a.name.clone()).unwrap_or_else(|| id.to_string())
     }
 
+    /// Lockdot itself and its lock screens must never be frozen.
+    fn is_ours(p: &ProcInfo) -> bool {
+        let me = std::process::id();
+        if p.pid == me || p.ppid == me {
+            return true;
+        }
+        let base = p.exe.as_deref().map(lockdot_core::apps::file_name).unwrap_or_default();
+        base.starts_with("lockdot") || p.name.starts_with("lockdot")
+    }
+
     fn match_app(&self, p: &ProcInfo) -> Option<String> {
         if let Some(exe) = &p.exe {
             let base = lockdot_core::apps::file_name(exe);
-            if lockdot_core::apps::NEVER_LOCK.contains(&base.as_str()) && p.cgroup.is_none() {
-                return None;
+            // Shared programs (shells, interpreters) only match through the app's
+            // own cgroup, never by their exe name or path.
+            if lockdot_core::apps::is_never_lock(&base) {
+                return self
+                    .cfg
+                    .apps
+                    .iter()
+                    .find(|a| p.cgroup.as_deref().is_some_and(|cg| a.matcher.cgroup_tags.iter().any(|t| cg.contains(t.as_str()))))
+                    .map(|a| a.id.clone());
             }
         }
         self.cfg.apps.iter().find(|a| a.matcher.matches(p)).map(|a| a.id.clone())
@@ -188,26 +217,51 @@ impl Engine {
 
         let locked = self.locked_now();
         let now = Instant::now();
+        // About once a second, look again at older processes that may have
+        // exec'd into a locked app (wrappers, `exec firefox` in a terminal).
+        let exe_check = now.duration_since(self.last_exe_check) >= Duration::from_secs(1);
+        if exe_check {
+            self.last_exe_check = now;
+        }
         for pid in pids {
             let recheck = match self.procs.get(&pid) {
                 None => true,
-                Some(t) => t.app.is_none() && now.duration_since(t.first_seen) < YOUNG,
+                Some(t) if (t.app.is_none() || t.inherited) && now.duration_since(t.first_seen) < YOUNG => true,
+                Some(t) if exe_check && (t.app.is_none() || t.inherited) => {
+                    t.exe.is_some() && os::proc_exe(pid).is_some_and(|e| Some(&e) != t.exe.as_ref())
+                }
+                _ => false,
             };
             if !recheck {
                 continue;
             }
             let Some(info) = os::proc_info(pid) else { continue };
+            if Self::is_ours(&info) {
+                self.procs.insert(pid, Tracked { app: None, first_seen: now - YOUNG, inherited: false, exe: None });
+                continue;
+            }
+            let old = self.procs.get(&pid).and_then(|t| t.app.clone());
             let mut app = self.match_app(&info);
+            let mut inherited = false;
             if app.is_none() {
                 // Children of a tracked app belong to it.
                 if let Some(parent_app) = self.procs.get(&info.ppid).and_then(|t| t.app.clone()) {
                     if !matches!(self.status.get(&parent_app), None | Some(Status::Locked)) {
                         app = Some(parent_app);
+                        inherited = true;
                     }
                 }
             }
             let first_seen = self.procs.get(&pid).map(|t| t.first_seen).unwrap_or(now);
-            self.procs.insert(pid, Tracked { app: app.clone(), first_seen });
+            self.procs.insert(pid, Tracked { app: app.clone(), first_seen, inherited, exe: info.exe.clone() });
+            if old == app {
+                continue;
+            }
+            if let Some(o) = old {
+                if let Some(set) = self.app_pids.get_mut(&o) {
+                    set.remove(&pid);
+                }
+            }
             if let Some(id) = app {
                 self.app_pids.entry(id.clone()).or_default().insert(pid);
                 self.on_new_process(&id, pid, locked.contains(&id), adopt);
@@ -227,15 +281,20 @@ impl Engine {
             Status::Unlocked { empty_since, .. } => *empty_since = None,
             Status::Waiting(g) => {
                 let g = *g;
-                os::suspend(pid);
+                if !os::suspend(pid) {
+                    return; // not ours to stop (another user's process)
+                }
                 if let Some(group) = self.groups.get_mut(&g) {
                     group.pids.insert(pid);
                 }
                 self.open_prompt(g);
             }
             Status::Locked => {
-                os::suspend(pid);
-                let g = self.new_group(vec![id.to_string()], HashSet::from([pid]), true);
+                if !os::suspend(pid) {
+                    return;
+                }
+                let from_launch = !self.first_scan;
+                let g = self.new_group(vec![id.to_string()], HashSet::from([pid]), from_launch);
                 self.open_prompt(g);
                 audit::log("blocked", Some(&self.app_name(id)), None);
             }
@@ -250,7 +309,7 @@ impl Engine {
         }
         self.groups.insert(
             id,
-            Group { apps, pids, from_launch, conn: None, child: None, helper_replies: vec![], created: Instant::now() },
+            Group { apps, pids, from_launch, conn: None, child: None, helper_replies: vec![], created: Instant::now(), retries: 0 },
         );
         self.refresh_tray();
         id
@@ -263,7 +322,11 @@ impl Engine {
         }
         match std::process::Command::new(os::ui_binary()).arg("prompt").arg(g.to_string()).spawn() {
             Ok(c) => group.child = Some(c),
-            Err(e) => crate::log(&format!("could not open the lock screen: {e}")),
+            Err(e) => {
+                // Never leave an app frozen with no way to unlock it.
+                crate::log(&format!("could not open the lock screen: {e}"));
+                self.drop_group(g, Response::Close);
+            }
         }
     }
 
@@ -274,13 +337,24 @@ impl Engine {
 
         // Lock screens that went away without an answer.
         let mut exited = vec![];
+        let mut reopen = vec![];
         for (id, g) in self.groups.iter_mut() {
             if let Some(c) = g.child.as_mut() {
                 if let Ok(Some(_)) = c.try_wait() {
                     g.child = None;
-                    exited.push(*id);
+                    g.conn = None;
+                    // Exited without Cancel or unlock: it crashed. Show it again a couple of times.
+                    if g.retries < 2 {
+                        g.retries += 1;
+                        reopen.push(*id);
+                    } else {
+                        exited.push(*id);
+                    }
                 }
             }
+        }
+        for id in reopen {
+            self.open_prompt(id);
         }
         for id in exited {
             self.cancel_group(id, "lock screen closed");
@@ -340,6 +414,11 @@ impl Engine {
 
     /// Lock open apps again. Closed apps simply become locked.
     fn relock(&mut self, ids: Vec<String>, reason: &str) {
+        if self.paused() {
+            return;
+        }
+        let locked = self.locked_now();
+        let ids: Vec<String> = ids.into_iter().filter(|i| locked.contains(i)).collect();
         let mut frozen_apps = vec![];
         let mut frozen_pids = HashSet::new();
         for id in ids {
@@ -436,8 +515,13 @@ impl Engine {
         for p in &group.pids {
             os::resume(*p);
         }
+        let now = Instant::now();
         for a in &group.apps {
-            self.status.insert(a.clone(), Status::Locked);
+            // Still running (pause, profile change): treat as an open session so its
+            // new child processes are not frozen one by one.
+            let alive = self.app_pids.get(a).is_some_and(|s| s.iter().any(|p| !group.pids.contains(p) || os::is_alive(*p)));
+            let st = if alive && !group.from_launch { Status::Unlocked { at: now, empty_since: None } } else { Status::Locked };
+            self.status.insert(a.clone(), st);
         }
         for r in group.helper_replies.drain(..) {
             let _ = r.send(Response::Verified { ok: false, attempts_left: 0, wait_secs: 0 });
@@ -510,18 +594,22 @@ impl Engine {
         (false, Response::Verified { ok: false, attempts_left: self.attempts_left(), wait_secs })
     }
 
+    /// Fingerprint availability, probed on a background thread (it can be slow).
     fn biometric_name(&mut self) -> Option<String> {
         if !self.cfg.security.biometrics {
             return None;
         }
-        if let Some((at, v)) = &self.biometric {
-            if at.elapsed() < Duration::from_secs(60) {
-                return v.clone();
-            }
+        let mut b = self.biometric.lock().unwrap();
+        let stale = b.0.is_none_or(|at| at.elapsed() > Duration::from_secs(60));
+        if stale && !b.2 {
+            b.2 = true;
+            let shared = self.biometric.clone();
+            std::thread::spawn(move || {
+                let v = bio::available();
+                *shared.lock().unwrap() = (Some(Instant::now()), v, false);
+            });
         }
-        let v = bio::available();
-        self.biometric = Some((Instant::now(), v.clone()));
-        v
+        b.1.clone()
     }
 
     // ---------- messages ----------
@@ -608,7 +696,7 @@ impl Engine {
             Request::Reload => {
                 let old_profile = self.cfg.active_profile.clone();
                 self.cfg = Config::load();
-                self.biometric = None;
+                self.biometric.lock().unwrap().0 = None;
                 self.release_unlocked_groups();
                 self.rescan_all(true);
                 if self.cfg.active_profile != old_profile && self.cfg.profile().lock_everything {
@@ -640,6 +728,7 @@ impl Engine {
                     app_name: names.join(", "),
                     app_icon: icon,
                     lock_type: self.cfg.lock_type,
+                    pin_length: self.cfg.pin_length,
                     biometric,
                     attempts_left: self.attempts_left(),
                     wait_secs: self.lockout_left(),
@@ -689,16 +778,19 @@ impl Engine {
                 if let Err(m) = secret::validate(lock_type, &new_secret) {
                     return Some(Response::Error { message: m.into() });
                 }
-                self.cfg.lock_type = lock_type;
-                self.cfg.secret_hash = Some(secret::hash(&new_secret));
-                if let Err(e) = self.cfg.save() {
+                let mut next = self.cfg.clone();
+                next.lock_type = lock_type;
+                next.pin_length = if lock_type == secret::LockType::Pin { new_secret.len() as u32 } else { 0 };
+                next.secret_hash = Some(secret::hash(&new_secret));
+                if let Err(e) = next.save() {
                     return Some(Response::Error { message: e.to_string() });
                 }
+                self.cfg = next;
                 audit::log("recovered", None, Some("secret reset with recovery code"));
                 resp
             }
             Request::Pause { secret, minutes } => {
-                let (ok, resp) = self.check_secret(&secret, false);
+                let (ok, resp) = if self.cfg.is_set_up() { self.check_secret(&secret, false) } else { (true, Response::Verified { ok: true, attempts_left: 0, wait_secs: 0 }) };
                 if !ok {
                     return Some(resp);
                 }
@@ -727,7 +819,7 @@ impl Engine {
                 Response::Ok
             }
             Request::Quit { secret } => {
-                let (ok, resp) = self.check_secret(&secret, false);
+                let (ok, resp) = if self.cfg.is_set_up() { self.check_secret(&secret, false) } else { (true, Response::Verified { ok: true, attempts_left: 0, wait_secs: 0 }) };
                 if ok {
                     audit::log("stopped", None, Some("quit by user"));
                     self.quit = true;
@@ -794,6 +886,8 @@ impl Engine {
             biometric: self.biometric_name(),
             helper_active: helper_active(),
             tamper_warning: self.tamper_warning.clone(),
+            lock_type: self.cfg.lock_type.as_str().into(),
+            pin_length: self.cfg.pin_length,
         }
     }
 
@@ -822,7 +916,8 @@ impl Engine {
             let mut paths: Vec<String> = self.cfg.locked_apps().iter().flat_map(|a| a.matcher.exe_paths.clone()).collect();
             paths.sort();
             paths.dedup();
-            if paths == self.last_helper_sync && !paths.is_empty() {
+            // Sent every heartbeat: the helper may have restarted or files changed.
+            if paths.is_empty() && self.last_helper_sync.is_empty() {
                 return;
             }
             if crate::helper_link::send_paths(&paths) {
@@ -859,7 +954,9 @@ fn helper_active() -> bool {
 }
 
 pub fn spawn_ui(args: &[&str]) {
-    let _ = std::process::Command::new(os::ui_binary()).args(args).spawn();
+    if let Ok(c) = std::process::Command::new(os::ui_binary()).args(args).spawn() {
+        reap(Some(c));
+    }
 }
 
 /// Wait for a finished lock screen in the background (no zombies).

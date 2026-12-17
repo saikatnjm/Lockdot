@@ -55,6 +55,8 @@ pub struct StatusInfo {
     pub biometric: Option<String>,
     pub helper_active: bool,
     pub tamper_warning: Option<String>,
+    pub lock_type: String,
+    pub pin_length: u32,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -67,6 +69,7 @@ pub enum Response {
         app_name: String,
         app_icon: Option<String>,
         lock_type: LockType,
+        pin_length: u32,
         /// Name of the biometric method if available ("Fingerprint", "Windows Hello", "Touch ID").
         biometric: Option<String>,
         attempts_left: u32,

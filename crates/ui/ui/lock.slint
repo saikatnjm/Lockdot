@@ -1,0 +1,289 @@
+// The phone-style full-screen lock screen shown when a locked app starts.
+import { Theme } from "theme.slint";
+import { Icon, AppIcon } from "widgets.slint";
+import { SecretEntry } from "secret.slint";
+import { LineEdit, Palette } from "std-widgets.slint";
+
+export component LockWindow inherits Window {
+    title: "Lockdot";
+    icon: @image-url("logo.svg");
+    no-frame: true;
+    always-on-top: true;
+    min-width: 420px;
+    min-height: 720px;
+    background: @linear-gradient(160deg, #0B1020 0%, #1A1745 55%, #2E2A7A 100%);
+
+    in property <string> app-name: "App";
+    in property <image> app-icon;
+    in property <bool> has-icon;
+    in property <string> letter: "A";
+    in property <color> tint: #6366F1;
+    in property <string> mode: "pin";
+    in property <int> pin-length;
+    in property <int> typed;
+    in property <bool> error;
+    in property <string> message;
+    in property <bool> show-bio;
+    in property <string> bio-name;
+    in property <int> wait-secs;
+    in property <string> wait-text;
+    in property <[bool]> lit: [false, false, false, false, false, false, false, false, false];
+    in property <string> path-cmds: "M 0 0";
+    in-out property <string> password;
+    in-out property <bool> recovering;
+    in-out property <string> recovery-code;
+    in-out property <string> new-pin;
+    in-out property <string> new-pin2;
+    in property <string> recovery-error;
+
+    callback digit(string);
+    callback delete();
+    callback submit();
+    callback cancel();
+    callback bio();
+    callback pattern-down(length, length);
+    callback pattern-move(length, length);
+    callback pattern-up();
+    callback recover();
+
+    init => {
+        Palette.color-scheme = ColorScheme.dark;
+        keys.focus();
+    }
+
+    public function focus-keys() {
+        keys.focus();
+    }
+
+    keys := FocusScope {
+        key-pressed(e) => {
+            if (root.recovering) {
+                if (e.text == Key.Escape) {
+                    root.recovering = false;
+                    return accept;
+                }
+                return reject;
+            }
+            if (e.text == Key.Escape) {
+                root.cancel();
+                return accept;
+            }
+            if (root.mode == "pin") {
+                if (e.text == Key.Backspace) {
+                    root.delete();
+                    return accept;
+                }
+                if (e.text == Key.Return) {
+                    root.submit();
+                    return accept;
+                }
+                if (e.text >= "0" && e.text <= "9" && e.text.character-count == 1) {
+                    root.digit(e.text);
+                    return accept;
+                }
+            }
+            reject
+        }
+
+        VerticalLayout {
+            alignment: center;
+            padding: 24px;
+
+            // Close (cancel) button
+            HorizontalLayout {
+                alignment: end;
+                Rectangle {
+                    width: 40px;
+                    height: 40px;
+                    border-radius: 20px;
+                    background: cta.has-hover ? #FFFFFF26 : #FFFFFF10;
+                    Icon {
+                        source: @image-url("icons/close.svg");
+                        tint: white;
+                        width: 18px;
+                        height: 18px;
+                    }
+                    cta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.cancel(); }
+                    }
+                }
+            }
+
+            Rectangle { vertical-stretch: 1; }
+
+            if !root.recovering: VerticalLayout {
+                alignment: center;
+                spacing: 14px;
+                HorizontalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: 84px;
+                        height: 84px;
+                        border-radius: 24px;
+                        background: #FFFFFF14;
+                        drop-shadow-blur: 30px;
+                        drop-shadow-color: #6366F166;
+                        AppIcon {
+                            icon: root.app-icon;
+                            has-icon: root.has-icon;
+                            letter: root.letter;
+                            tint: root.tint;
+                            size: 60px;
+                        }
+                    }
+                }
+                Text {
+                    text: root.app-name;
+                    color: white;
+                    font-size: 22px;
+                    font-weight: 700;
+                    horizontal-alignment: center;
+                    wrap: word-wrap;
+                }
+                HorizontalLayout {
+                    alignment: center;
+                    spacing: 6px;
+                    Icon {
+                        y: (parent.height - self.height) / 2;
+                        source: @image-url("icons/lock.svg");
+                        tint: #FFFFFFB3;
+                        width: 14px;
+                        height: 14px;
+                    }
+                    Text {
+                        text: root.wait-secs > 0
+                            ? root.wait-text
+                            : root.message != "" ? root.message
+                            : root.mode == "pin" ? "Enter your PIN"
+                            : root.mode == "pattern" ? "Draw your pattern"
+                            : "Enter your password";
+                        color: root.error || root.wait-secs > 0 ? #FCA5A5 : #FFFFFFCC;
+                        font-size: 14px;
+                        horizontal-alignment: center;
+                    }
+                }
+                Rectangle { height: 10px; }
+                SecretEntry {
+                    mode: root.mode;
+                    dark: true;
+                    enabled: root.wait-secs == 0;
+                    pin-length: root.pin-length;
+                    typed: root.typed;
+                    error: root.error;
+                    show-bio: root.show-bio;
+                    lit: root.lit;
+                    path-cmds: root.path-cmds;
+                    password <=> root.password;
+                    digit(d) => { root.digit(d); }
+                    delete => { root.delete(); }
+                    submit => { root.submit(); }
+                    bio => { root.bio(); }
+                    pattern-down(x, y) => { root.pattern-down(x, y); }
+                    pattern-move(x, y) => { root.pattern-move(x, y); }
+                    pattern-up => { root.pattern-up(); }
+                }
+                Rectangle { height: 8px; }
+                HorizontalLayout {
+                    alignment: center;
+                    Text {
+                        text: root.mode == "pin" ? "Forgot PIN?" : root.mode == "pattern" ? "Forgot pattern?" : "Forgot password?";
+                        color: fta.has-hover ? white : #FFFFFFA6;
+                        font-size: 13px;
+                        fta := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.recovering = true; }
+                        }
+                    }
+                }
+            }
+
+            if root.recovering: VerticalLayout {
+                alignment: center;
+                spacing: 12px;
+                width: 360px;
+                x: (parent.width - 360px) / 2;
+                Text {
+                    text: "Reset with your recovery code";
+                    color: white;
+                    font-size: 20px;
+                    font-weight: 700;
+                    horizontal-alignment: center;
+                }
+                Text {
+                    text: "Type the code you saved when you set up Lockdot, then choose a new PIN.";
+                    color: #FFFFFFB3;
+                    font-size: 13px;
+                    wrap: word-wrap;
+                    horizontal-alignment: center;
+                }
+                LineEdit {
+                    placeholder-text: "XXXX-XXXX-XXXX-XXXX";
+                    text <=> root.recovery-code;
+                }
+                LineEdit {
+                    placeholder-text: "New PIN (4–12 digits)";
+                    input-type: InputType.password;
+                    text <=> root.new-pin;
+                }
+                LineEdit {
+                    placeholder-text: "New PIN again";
+                    input-type: InputType.password;
+                    text <=> root.new-pin2;
+                    accepted => { root.recover(); }
+                }
+                if root.recovery-error != "": Text {
+                    text: root.recovery-error;
+                    color: #FCA5A5;
+                    font-size: 13px;
+                    wrap: word-wrap;
+                    horizontal-alignment: center;
+                }
+                HorizontalLayout {
+                    spacing: 10px;
+                    Rectangle {
+                        height: 44px;
+                        border-radius: 12px;
+                        background: bta.has-hover ? #FFFFFF26 : #FFFFFF14;
+                        Text { text: "Back"; color: white; font-weight: 600; }
+                        bta := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => {
+                                root.recovering = false;
+                                root.focus-keys();
+                            }
+                        }
+                    }
+                    Rectangle {
+                        height: 44px;
+                        border-radius: 12px;
+                        background: rta.has-hover ? #4338CA : #4F46E5;
+                        Text { text: "Reset and unlock"; color: white; font-weight: 600; }
+                        rta := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.recover(); }
+                        }
+                    }
+                }
+            }
+
+            Rectangle { vertical-stretch: 1; }
+
+            HorizontalLayout {
+                alignment: center;
+                spacing: 6px;
+                Image {
+                    source: @image-url("logo.svg");
+                    width: 16px;
+                    height: 16px;
+                }
+                Text {
+                    text: "Protected by Lockdot";
+                    color: #FFFFFF73;
+                    font-size: 12px;
+                    vertical-alignment: center;
+                }
+            }
+        }
+    }
+}

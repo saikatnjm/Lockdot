@@ -1,0 +1,407 @@
+// First-run wizard and the PIN gate.
+import { Theme } from "theme.slint";
+import { Ui, AppItem } from "state.slint";
+import { Icon, Button, Card, Toggle, AppIcon, LinkText, Divider } from "widgets.slint";
+import { SecretEntry } from "secret.slint";
+import { LineEdit, ListView, Palette } from "std-widgets.slint";
+
+component Bullet inherits HorizontalLayout {
+    in property <image> icon;
+    in property <string> text;
+    spacing: 12px;
+    Rectangle {
+        width: 34px;
+        height: 34px;
+        border-radius: 10px;
+        background: Theme.accent-soft;
+        Icon { source: root.icon; tint: Theme.accent; width: 18px; height: 18px; }
+    }
+    Text {
+        text: root.text;
+        color: Theme.text;
+        font-size: 14px;
+        vertical-alignment: center;
+        wrap: word-wrap;
+        horizontal-stretch: 1;
+    }
+}
+
+component TypeCard inherits Card {
+    in property <image> icon;
+    in property <string> title;
+    in property <string> detail;
+    callback clicked;
+    height: 76px;
+    background: ta.has-hover ? Theme.hover : Theme.card;
+    HorizontalLayout {
+        padding: 16px;
+        spacing: 14px;
+        Rectangle {
+            width: 44px;
+            height: 44px;
+            border-radius: 12px;
+            background: Theme.accent-soft;
+            Icon { source: root.icon; tint: Theme.accent; width: 24px; height: 24px; }
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            Text { text: root.title; color: Theme.text; font-size: 15px; font-weight: 700; }
+            Text { text: root.detail; color: Theme.sub; font-size: 12px; wrap: word-wrap; }
+        }
+        Icon {
+            y: (parent.height - self.height) / 2;
+            source: @image-url("icons/chevron.svg");
+            tint: Theme.sub;
+            width: 18px;
+            height: 18px;
+        }
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// PIN / pattern / password entry with a title, used by setup, gate and change.
+export component EntryPanel inherits VerticalLayout {
+    in property <bool> allow-back: true;
+    alignment: center;
+    spacing: 14px;
+    padding: 24px;
+    if root.allow-back: HorizontalLayout {
+        alignment: start;
+        LinkText {
+            text: "Back";
+            clicked => { Ui.entry-back(); }
+        }
+    }
+    HorizontalLayout {
+        alignment: center;
+        Image { source: @image-url("logo.svg"); width: 56px; height: 56px; }
+    }
+    Text {
+        text: Ui.entry-title;
+        color: Theme.text;
+        font-size: 22px;
+        font-weight: 700;
+        horizontal-alignment: center;
+        wrap: word-wrap;
+    }
+    Text {
+        text: Ui.wait-secs > 0 ? Ui.wait-text : (Ui.entry-message != "" ? Ui.entry-message : Ui.entry-subtitle);
+        color: Ui.entry-error || Ui.wait-secs > 0 ? Theme.danger : Theme.sub;
+        font-size: 14px;
+        horizontal-alignment: center;
+        wrap: word-wrap;
+    }
+    Rectangle { height: 6px; }
+    entry := SecretEntry {
+        mode: Ui.entry-mode;
+        dark: Theme.dark;
+        enabled: Ui.wait-secs == 0;
+        pin-length: Ui.entry-pin-length;
+        typed: Ui.entry-typed;
+        error: Ui.entry-error;
+        show-bio: Ui.entry-show-bio;
+        lit: Ui.lit;
+        path-cmds: Ui.path-cmds;
+        password <=> Ui.entry-password;
+        digit(d) => { Ui.entry-digit(d); }
+        delete => { Ui.entry-delete(); }
+        submit => { Ui.entry-submit(); }
+        bio => { Ui.entry-bio(); }
+        pattern-down(x, y) => { Ui.pattern-down(x, y); }
+        pattern-move(x, y) => { Ui.pattern-move(x, y); }
+        pattern-up => { Ui.pattern-up(); }
+    }
+    if Ui.entry-mode == "password" || (Ui.entry-mode == "pin" && Ui.entry-pin-length == 0): HorizontalLayout {
+        alignment: center;
+        Button {
+            text: "Continue";
+            width: 200px;
+            clicked => { Ui.entry-submit(); }
+        }
+    }
+}
+
+export component AppRow inherits Rectangle {
+    in property <AppItem> app;
+    height: 60px;
+    background: ta.has-hover ? Theme.hover : transparent;
+    border-radius: 12px;
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { Ui.open-detail(root.app.id); }
+    }
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 12px;
+        AppIcon {
+            y: (parent.height - self.height) / 2;
+            icon: root.app.icon;
+            has-icon: root.app.has-icon;
+            letter: root.app.letter;
+            tint: root.app.tint;
+            size: 38px;
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            spacing: 1px;
+            Text {
+                text: root.app.name;
+                color: Theme.text;
+                font-size: 14px;
+                font-weight: 600;
+                overflow: elide;
+            }
+            Text {
+                text: root.app.subtitle;
+                color: root.app.locked ? Theme.accent : Theme.sub;
+                font-size: 12px;
+                overflow: elide;
+            }
+        }
+        Toggle {
+            y: (parent.height - self.height) / 2;
+            checked: root.app.locked;
+            toggled(v) => { Ui.app-toggled(root.app.id, v); }
+        }
+    }
+}
+
+export component AppList inherits Rectangle {
+    if Ui.apps-loading: Text {
+        text: "Finding your apps…";
+        color: Theme.sub;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    if !Ui.apps-loading && Ui.apps.length == 0: Text {
+        text: "No apps found";
+        color: Theme.sub;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    if !Ui.apps-loading: ListView {
+        for app in Ui.apps: AppRow { app: app; }
+    }
+}
+
+export component SetupView inherits Rectangle {
+    background: Theme.bg;
+
+    if Ui.setup-step == 0: VerticalLayout {
+        alignment: center;
+        padding: 32px;
+        spacing: 18px;
+        HorizontalLayout {
+            alignment: center;
+            Image { source: @image-url("logo.svg"); width: 96px; height: 96px; }
+        }
+        Text {
+            text: "Welcome to Lockdot";
+            color: Theme.text;
+            font-size: 26px;
+            font-weight: 800;
+            horizontal-alignment: center;
+        }
+        Text {
+            text: "Lock any app with a PIN, pattern or fingerprint — just like on your phone.";
+            color: Theme.sub;
+            font-size: 15px;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+        Rectangle { height: 8px; }
+        Bullet { icon: @image-url("icons/shield.svg"); text: "Works offline. Nothing ever leaves your computer."; }
+        Bullet { icon: @image-url("icons/bolt.svg"); text: "Tiny and fast. Uses almost no memory or battery."; }
+        Bullet { icon: @image-url("icons/code.svg"); text: "Free and open source."; }
+        Rectangle { height: 12px; }
+        Button {
+            text: "Get started";
+            clicked => { Ui.setup-start(); }
+        }
+    }
+
+    if Ui.setup-step == 1: VerticalLayout {
+        alignment: center;
+        padding: 28px;
+        spacing: 12px;
+        Text {
+            text: "How do you want to unlock?";
+            color: Theme.text;
+            font-size: 22px;
+            font-weight: 700;
+            horizontal-alignment: center;
+        }
+        Text {
+            text: "You can change this later. Fingerprint can be added on top.";
+            color: Theme.sub;
+            font-size: 13px;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+        Rectangle { height: 8px; }
+        TypeCard {
+            icon: @image-url("icons/dialpad.svg");
+            title: "PIN";
+            detail: "4 to 12 digits. Quick and familiar.";
+            clicked => { Ui.setup-choose("pin"); }
+        }
+        TypeCard {
+            icon: @image-url("icons/pattern.svg");
+            title: "Pattern";
+            detail: "Connect dots, like on Android.";
+            clicked => { Ui.setup-choose("pattern"); }
+        }
+        TypeCard {
+            icon: @image-url("icons/text.svg");
+            title: "Password";
+            detail: "Letters, numbers and symbols.";
+            clicked => { Ui.setup-choose("password"); }
+        }
+    }
+
+    if Ui.setup-step == 2: EntryPanel { }
+
+    if Ui.setup-step == 3: VerticalLayout {
+        alignment: center;
+        padding: 28px;
+        spacing: 14px;
+        HorizontalLayout {
+            alignment: center;
+            Rectangle {
+                width: 64px;
+                height: 64px;
+                border-radius: 20px;
+                background: Theme.warn-soft;
+                Icon { source: @image-url("icons/key.svg"); tint: Theme.warn; width: 30px; height: 30px; }
+            }
+        }
+        Text {
+            text: "Save your recovery code";
+            color: Theme.text;
+            font-size: 22px;
+            font-weight: 700;
+            horizontal-alignment: center;
+        }
+        Text {
+            text: "If you forget your PIN, this code is the only way back in. Write it down or keep it in your password manager. It is shown only once.";
+            color: Theme.sub;
+            font-size: 13px;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+        Card {
+            height: 72px;
+            Text {
+                text: Ui.recovery-code;
+                color: Theme.text;
+                font-size: 22px;
+                font-family: "monospace";
+                font-weight: 700;
+                letter-spacing: 1px;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+        HorizontalLayout {
+            alignment: center;
+            Button {
+                text: "Copy code";
+                primary: false;
+                has-icon: true;
+                icon: @image-url("icons/copy.svg");
+                clicked => { Ui.copy-text(Ui.recovery-code); }
+            }
+        }
+        HorizontalLayout {
+            spacing: 12px;
+            alignment: center;
+            Toggle { checked <=> Ui.recovery-saved; }
+            Text {
+                text: "I saved it somewhere safe";
+                color: Theme.text;
+                vertical-alignment: center;
+            }
+        }
+        Button {
+            text: "Continue";
+            enabled: Ui.recovery-saved;
+            clicked => { Ui.setup-recovery-done(); }
+        }
+    }
+
+    if Ui.setup-step == 4: VerticalLayout {
+        padding: 20px;
+        spacing: 12px;
+        Text {
+            text: "Pick apps to lock";
+            color: Theme.text;
+            font-size: 22px;
+            font-weight: 700;
+        }
+        Text {
+            text: "Chats, mail, photos, browsers, banking — anything private.";
+            color: Theme.sub;
+            font-size: 13px;
+            wrap: word-wrap;
+        }
+        LineEdit {
+            placeholder-text: "Search apps";
+            text <=> Ui.search;
+            edited(t) => { Ui.search-changed(t); }
+        }
+        AppList { vertical-stretch: 1; }
+        Button {
+            text: Ui.locked-count == 0 ? "Skip for now" : "Lock " + Ui.locked-count + (Ui.locked-count == 1 ? " app" : " apps");
+            primary: Ui.locked-count > 0;
+            clicked => { Ui.setup-finish(); }
+        }
+    }
+
+    if Ui.setup-step == 5: VerticalLayout {
+        alignment: center;
+        padding: 32px;
+        spacing: 16px;
+        HorizontalLayout {
+            alignment: center;
+            Rectangle {
+                width: 84px;
+                height: 84px;
+                border-radius: 42px;
+                background: Theme.success-soft;
+                Icon { source: @image-url("icons/check.svg"); tint: Theme.success; width: 40px; height: 40px; }
+            }
+        }
+        Text {
+            text: "You're protected";
+            color: Theme.text;
+            font-size: 24px;
+            font-weight: 800;
+            horizontal-alignment: center;
+        }
+        Text {
+            text: "Locked apps now ask for your " + Ui.lock-type-name + " when they open. Lockdot starts by itself when you log in.";
+            color: Theme.sub;
+            font-size: 14px;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+        Button {
+            text: "Open Lockdot";
+            clicked => {
+                Ui.page = 2;
+                Ui.refresh();
+            }
+        }
+    }
+}
+
+export component GateView inherits Rectangle {
+    background: Theme.bg;
+    EntryPanel { allow-back: false; }
+}

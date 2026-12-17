@@ -1,0 +1,783 @@
+// The main Lockdot window: status, profiles, Apps / Security / Activity / About.
+import { Theme } from "theme.slint";
+import { Ui, AppItem } from "state.slint";
+import { Icon, Button, Card, Toggle, AppIcon, LinkText, Row, Divider, SectionTitle, Segmented, Chip } from "widgets.slint";
+import { SetupView, GateView, EntryPanel, AppList } from "setup.slint";
+import { LineEdit, ScrollView, Palette } from "std-widgets.slint";
+
+component StatusCard inherits Rectangle {
+    border-radius: 18px;
+    background: Ui.status-kind == 0 ? @linear-gradient(135deg, #4F46E5 0%, #7C3AED 100%)
+        : Ui.status-kind == 1 ? @linear-gradient(135deg, #D97706 0%, #F59E0B 100%)
+        : @linear-gradient(135deg, #B91C1C 0%, #DC2626 100%);
+    min-height: 92px;
+    HorizontalLayout {
+        padding: 16px;
+        spacing: 14px;
+        Rectangle {
+            width: 48px;
+            height: 48px;
+            y: (parent.height - self.height) / 2;
+            border-radius: 14px;
+            background: #FFFFFF2E;
+            Icon {
+                source: Ui.status-kind == 0 ? @image-url("icons/shield.svg") : Ui.status-kind == 1 ? @image-url("icons/pause.svg") : @image-url("icons/shield-off.svg");
+                tint: white;
+                width: 26px;
+                height: 26px;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            horizontal-stretch: 1;
+            Text { text: Ui.status-title; color: white; font-size: 17px; font-weight: 700; wrap: word-wrap; }
+            Text { text: Ui.status-detail; color: #FFFFFFD9; font-size: 12px; wrap: word-wrap; }
+        }
+        Rectangle {
+            y: (parent.height - self.height) / 2;
+            height: 36px;
+            width: lbl.preferred-width + 24px;
+            border-radius: 18px;
+            background: sta.has-hover ? #FFFFFF40 : #FFFFFF2E;
+            lbl := Text {
+                text: Ui.status-kind == 0 ? "Lock all now" : Ui.status-kind == 1 ? "Resume" : "Turn on";
+                color: white;
+                font-size: 13px;
+                font-weight: 700;
+            }
+            sta := TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                    if (Ui.status-kind == 0) {
+                        Ui.lock-all();
+                    } else if (Ui.status-kind == 1) {
+                        Ui.pause(0);
+                    } else {
+                        Ui.start-engine();
+                    }
+                }
+            }
+        }
+    }
+}
+
+component TabButton inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    in property <int> index;
+    property <bool> active: Ui.tab == index;
+    VerticalLayout {
+        alignment: center;
+        spacing: 3px;
+        HorizontalLayout {
+            alignment: center;
+            Rectangle {
+                width: 56px;
+                height: 30px;
+                border-radius: 15px;
+                background: root.active ? Theme.accent-soft : transparent;
+                animate background { duration: 150ms; }
+                Icon {
+                    source: root.icon;
+                    tint: root.active ? Theme.accent : Theme.sub;
+                    width: 20px;
+                    height: 20px;
+                }
+            }
+        }
+        Text {
+            text: root.label;
+            color: root.active ? Theme.accent : Theme.sub;
+            font-size: 11px;
+            font-weight: root.active ? 700 : 500;
+            horizontal-alignment: center;
+        }
+    }
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            Ui.tab = root.index;
+            Ui.refresh();
+        }
+    }
+}
+
+component AppsTab inherits VerticalLayout {
+    spacing: 10px;
+    LineEdit {
+        placeholder-text: "Search apps";
+        text <=> Ui.search;
+        edited(t) => { Ui.search-changed(t); }
+    }
+    Card {
+        vertical-stretch: 1;
+        AppList {
+            x: 4px;
+            y: 4px;
+            width: parent.width - 8px;
+            height: parent.height - 8px;
+        }
+    }
+}
+
+component SecurityTab inherits ScrollView {
+    VerticalLayout {
+        spacing: 10px;
+        padding-bottom: 12px;
+
+        SectionTitle { text: "UNLOCK"; }
+        Card {
+            VerticalLayout {
+                Row {
+                    title: "Unlock method";
+                    subtitle: Ui.lock-type-name;
+                    has-icon: true;
+                    icon: @image-url("icons/key.svg");
+                    Button {
+                        y: (parent.height - self.height) / 2;
+                        height: 34px;
+                        text: "Change";
+                        primary: false;
+                        font-size: 13px;
+                        clicked => { Ui.change-secret(); }
+                    }
+                }
+                Divider { }
+                Row {
+                    title: Ui.bio-name != "" ? Ui.bio-name : "Fingerprint";
+                    subtitle: Ui.bio-name != "" ? "Unlock with your finger or face" : "No fingerprint set up on this computer";
+                    has-icon: true;
+                    icon: @image-url("icons/fingerprint.svg");
+                    Toggle {
+                        y: (parent.height - self.height) / 2;
+                        enabled: Ui.bio-name != "";
+                        checked: Ui.biometrics && Ui.bio-name != "";
+                        toggled(v) => { Ui.setting-bool("biometrics", v); }
+                    }
+                }
+                Divider { }
+                Row {
+                    title: "Recovery code";
+                    subtitle: "Make a new one if you lost the old code";
+                    has-icon: true;
+                    icon: @image-url("icons/copy.svg");
+                    Button {
+                        y: (parent.height - self.height) / 2;
+                        height: 34px;
+                        text: "New code";
+                        primary: false;
+                        font-size: 13px;
+                        clicked => { Ui.new-recovery(); }
+                    }
+                }
+            }
+        }
+
+        SectionTitle { text: "LOCK AGAIN"; }
+        Card {
+            VerticalLayout {
+                Row {
+                    title: "When the app is closed";
+                    has-icon: true;
+                    icon: @image-url("icons/lock.svg");
+                    Toggle {
+                        y: (parent.height - self.height) / 2;
+                        checked: Ui.relock-exit;
+                        toggled(v) => { Ui.setting-bool("relock_exit", v); }
+                    }
+                }
+                Divider { }
+                Row {
+                    title: "When the screen locks or sleeps";
+                    has-icon: true;
+                    icon: @image-url("icons/moon.svg");
+                    Toggle {
+                        y: (parent.height - self.height) / 2;
+                        checked: Ui.relock-screen;
+                        toggled(v) => { Ui.setting-bool("relock_screen", v); }
+                    }
+                }
+                Divider { }
+                VerticalLayout {
+                    padding: 16px;
+                    spacing: 10px;
+                    Text { text: "Lock again after unlocking"; color: Theme.text; font-size: 14px; font-weight: 600; }
+                    Segmented {
+                        options: ["Never", "1 min", "5 min", "15 min", "1 hour"];
+                        selected: Ui.relock-index;
+                        changed(i) => { Ui.setting-int("relock_minutes", i); }
+                    }
+                }
+                Divider { }
+                Row {
+                    title: "Close the app instead of freezing it";
+                    subtitle: "When an open app is locked again";
+                    has-icon: true;
+                    icon: @image-url("icons/close.svg");
+                    Toggle {
+                        y: (parent.height - self.height) / 2;
+                        checked: Ui.close-on-relock;
+                        toggled(v) => { Ui.setting-bool("close_on_relock", v); }
+                    }
+                }
+            }
+        }
+
+        SectionTitle { text: "PROTECTION"; }
+        Card {
+            VerticalLayout {
+                Row {
+                    title: "Ask for PIN to open Lockdot";
+                    subtitle: "Also needed to pause or quit";
+                    has-icon: true;
+                    icon: @image-url("icons/shield.svg");
+                    Toggle {
+                        y: (parent.height - self.height) / 2;
+                        checked: Ui.protect-settings;
+                        toggled(v) => { Ui.setting-bool("protect_settings", v); }
+                    }
+                }
+                Divider { }
+                VerticalLayout {
+                    padding: 16px;
+                    spacing: 10px;
+                    Text { text: "Wrong tries before a waiting time"; color: Theme.text; font-size: 14px; font-weight: 600; }
+                    Segmented {
+                        options: ["3", "5", "10"];
+                        selected: Ui.attempts-index;
+                        changed(i) => { Ui.setting-int("max_attempts", i); }
+                    }
+                }
+                Divider { }
+                Row {
+                    title: "Intruder photo";
+                    subtitle: "Webcam photo after too many wrong tries. Stays on this computer.";
+                    has-icon: true;
+                    icon: @image-url("icons/camera.svg");
+                    Toggle {
+                        y: (parent.height - self.height) / 2;
+                        checked: Ui.intruder;
+                        toggled(v) => { Ui.setting-bool("intruder", v); }
+                    }
+                }
+                Divider { }
+                Row {
+                    title: "Start when I log in";
+                    has-icon: true;
+                    icon: @image-url("icons/power.svg");
+                    Toggle {
+                        y: (parent.height - self.height) / 2;
+                        checked: Ui.start-on-login;
+                        toggled(v) => { Ui.setting-bool("start_on_login", v); }
+                    }
+                }
+                Divider { }
+                Row {
+                    title: "Pause protection";
+                    subtitle: "Everything unlocks until the time is up";
+                    has-icon: true;
+                    icon: @image-url("icons/pause.svg");
+                    icon-tint: Theme.warn;
+                    HorizontalLayout {
+                        spacing: 6px;
+                        Button {
+                            y: (parent.height - self.height) / 2;
+                            height: 32px;
+                            text: "15 min";
+                            primary: false;
+                            font-size: 12px;
+                            clicked => { Ui.pause(15); }
+                        }
+                        Button {
+                            y: (parent.height - self.height) / 2;
+                            height: 32px;
+                            text: "1 hour";
+                            primary: false;
+                            font-size: 12px;
+                            clicked => { Ui.pause(60); }
+                        }
+                    }
+                }
+                if Ui.is-linux: Divider { }
+                if Ui.is-linux: Row {
+                    title: Ui.helper-active ? "Strict mode is on" : "Strict mode (optional)";
+                    subtitle: Ui.helper-active
+                        ? "Locked apps are blocked before they even start."
+                        : "Block locked apps before they start. Run once in a terminal: sudo lockdot-helper install";
+                    has-icon: true;
+                    icon: @image-url("icons/bolt.svg");
+                    icon-tint: Ui.helper-active ? Theme.success : Theme.sub;
+                }
+            }
+        }
+
+        SectionTitle { text: "QUICK LOCK"; }
+        Card {
+            Row {
+                title: "Keyboard shortcut";
+                subtitle: Ui.is-linux ? "Ctrl+Alt+K locks every app at once (GNOME). Other desktops: run \"lockdot lock-all\"." : "Make a shortcut that runs: lockdot lock-all";
+                has-icon: true;
+                icon: @image-url("icons/bolt.svg");
+                if Ui.is-linux: Button {
+                    y: (parent.height - self.height) / 2;
+                    height: 34px;
+                    text: "Add";
+                    primary: false;
+                    font-size: 13px;
+                    clicked => { Ui.add-shortcut(); }
+                }
+            }
+        }
+
+        SectionTitle { text: "APPEARANCE"; }
+        Card {
+            VerticalLayout {
+                padding: 16px;
+                Segmented {
+                    options: ["System", "Light", "Dark"];
+                    selected: Theme.mode;
+                    changed(i) => { Ui.set-theme(i); }
+                }
+            }
+        }
+
+        Rectangle { height: 4px; }
+        Button {
+            text: "Quit Lockdot";
+            danger: true;
+            has-icon: true;
+            icon: @image-url("icons/power.svg");
+            clicked => { Ui.quit-engine(); }
+        }
+    }
+}
+
+component ActivityTab inherits ScrollView {
+    VerticalLayout {
+        spacing: 10px;
+        padding-bottom: 12px;
+        if Ui.intruders.length > 0: SectionTitle { text: "INTRUDER PHOTOS"; }
+        if Ui.intruders.length > 0: Card {
+            HorizontalLayout {
+                padding: 10px;
+                spacing: 8px;
+                alignment: start;
+                for img in Ui.intruders: Rectangle {
+                    width: 96px;
+                    height: 72px;
+                    border-radius: 10px;
+                    clip: true;
+                    Image { source: img; width: 96px; height: 72px; image-fit: cover; }
+                }
+            }
+        }
+        HorizontalLayout {
+            SectionTitle { text: "RECENT ACTIVITY"; vertical-alignment: center; }
+            Rectangle { horizontal-stretch: 1; }
+            if Ui.activity.length > 0: LinkText {
+                text: "Clear";
+                font-size: 12px;
+                clicked => { Ui.clear-activity(); }
+            }
+        }
+        Card {
+            VerticalLayout {
+                if Ui.activity.length == 0: Text {
+                    text: "Nothing yet. Unlocks, wrong tries and relocks will show up here.";
+                    color: Theme.sub;
+                    wrap: word-wrap;
+                    horizontal-alignment: center;
+                    height: 80px;
+                    vertical-alignment: center;
+                }
+                for a[i] in Ui.activity: VerticalLayout {
+                    if i > 0: Divider { }
+                    Row {
+                        title: a.title;
+                        subtitle: a.detail;
+                        has-icon: true;
+                        icon: a.icon;
+                        icon-tint: a.tint;
+                        Text {
+                            text: a.time;
+                            color: Theme.sub;
+                            font-size: 11px;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+component AboutTab inherits ScrollView {
+    VerticalLayout {
+        spacing: 12px;
+        padding-bottom: 12px;
+        Rectangle { height: 6px; }
+        HorizontalLayout {
+            alignment: center;
+            Image { source: @image-url("logo.svg"); width: 80px; height: 80px; }
+        }
+        Text { text: "Lockdot"; color: Theme.text; font-size: 24px; font-weight: 800; horizontal-alignment: center; }
+        Text { text: "Version " + Ui.version; color: Theme.sub; font-size: 13px; horizontal-alignment: center; }
+        Text {
+            text: "Phone-style app lock for your computer. Free, open source and 100% offline — no account, no cloud, no tracking.";
+            color: Theme.sub;
+            font-size: 13px;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+        Card {
+            VerticalLayout {
+                Row {
+                    title: "Website";
+                    has-icon: true;
+                    icon: @image-url("icons/globe.svg");
+                    TouchArea { clicked => { Ui.open-url("site"); } mouse-cursor: pointer; }
+                }
+                Divider { }
+                Row {
+                    title: "Source code";
+                    subtitle: "GPL-3.0 licence";
+                    has-icon: true;
+                    icon: @image-url("icons/code.svg");
+                    TouchArea { clicked => { Ui.open-url("repo"); } mouse-cursor: pointer; }
+                }
+                Divider { }
+                Row {
+                    title: "Report a problem";
+                    has-icon: true;
+                    icon: @image-url("icons/info.svg");
+                    TouchArea { clicked => { Ui.open-url("issues"); } mouse-cursor: pointer; }
+                }
+            }
+        }
+        Card {
+            background: Theme.warn-soft;
+            border-color: transparent;
+            HorizontalLayout {
+                padding: 16px;
+                spacing: 12px;
+                Icon {
+                    y: (parent.height - self.height) / 2;
+                    source: @image-url("icons/coffee.svg");
+                    tint: Theme.warn;
+                    width: 28px;
+                    height: 28px;
+                }
+                VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 1;
+                    Text { text: "Enjoying Lockdot?"; color: Theme.text; font-weight: 700; }
+                    Text { text: "A coffee keeps the sloth coding."; color: Theme.sub; font-size: 12px; }
+                }
+                Button {
+                    y: (parent.height - self.height) / 2;
+                    height: 36px;
+                    text: "Buy me a coffee";
+                    font-size: 13px;
+                    clicked => { Ui.open-url("coffee"); }
+                }
+            }
+        }
+        Card {
+            Text {
+                x: 14px;
+                y: 10px;
+                width: parent.width - 28px;
+                text: Ui.signature;
+                color: Theme.sub;
+                font-family: "monospace";
+                font-size: 10px;
+            }
+            min-height: 230px;
+        }
+        HorizontalLayout {
+            alignment: center;
+            LinkText {
+                text: "Made by Saikat Roy";
+                font-size: 12px;
+                clicked => { Ui.open-url("author"); }
+            }
+        }
+    }
+}
+
+component Sheet inherits Rectangle {
+    in property <string> title;
+    callback close();
+    background: #00000080;
+    TouchArea { clicked => { root.close(); } }
+    Rectangle {
+        y: parent.height - self.height;
+        width: parent.width;
+        height: min(parent.height - 40px, content.preferred-height + 20px);
+        background: Theme.bg;
+        border-top-left-radius: 22px;
+        border-top-right-radius: 22px;
+        TouchArea { }
+        content := VerticalLayout {
+            padding: 18px;
+            spacing: 12px;
+            HorizontalLayout {
+                Text {
+                    text: root.title;
+                    color: Theme.text;
+                    font-size: 18px;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                    overflow: elide;
+                }
+                Rectangle {
+                    width: 34px;
+                    height: 34px;
+                    border-radius: 17px;
+                    background: cta.has-hover ? Theme.hover : Theme.card2;
+                    Icon { source: @image-url("icons/close.svg"); width: 16px; height: 16px; tint: Theme.text; }
+                    cta := TouchArea { mouse-cursor: pointer; clicked => { root.close(); } }
+                }
+            }
+            @children
+        }
+    }
+}
+
+component DayChip inherits Rectangle {
+    in property <string> label;
+    in property <int> index;
+    width: 38px;
+    height: 38px;
+    border-radius: 19px;
+    background: Ui.detail-days[index] ? Theme.accent : Theme.card2;
+    Text {
+        text: root.label;
+        color: Ui.detail-days[root.index] ? white : Theme.text;
+        font-weight: 700;
+        font-size: 13px;
+    }
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => { Ui.detail-days[root.index] = !Ui.detail-days[root.index]; }
+    }
+}
+
+export component MainWindow inherits Window {
+    title: "Lockdot";
+    icon: @image-url("logo.svg");
+    preferred-width: 460px;
+    preferred-height: 800px;
+    min-width: 400px;
+    min-height: 600px;
+    background: Theme.bg;
+
+    init => {
+        Palette.color-scheme = Theme.mode == 2 ? ColorScheme.dark : Theme.mode == 1 ? ColorScheme.light : Palette.color-scheme;
+    }
+
+    public function apply-theme() {
+        Palette.color-scheme = Theme.mode == 2 ? ColorScheme.dark : ColorScheme.light;
+    }
+
+    if Ui.page == 0: SetupView { }
+    if Ui.page == 1: GateView { }
+
+    if Ui.page == 2: VerticalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        padding-top: 14px;
+        spacing: 12px;
+
+        HorizontalLayout {
+            spacing: 10px;
+            Image { source: @image-url("logo.svg"); width: 30px; height: 30px; }
+            Text {
+                text: "Lockdot";
+                color: Theme.text;
+                font-size: 20px;
+                font-weight: 800;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+        }
+
+        StatusCard { }
+
+        if Ui.tamper != "": Rectangle {
+            border-radius: 12px;
+            background: Theme.danger-soft;
+            min-height: 44px;
+            HorizontalLayout {
+                padding: 12px;
+                spacing: 10px;
+                Icon { source: @image-url("icons/info.svg"); tint: Theme.danger; width: 18px; height: 18px; }
+                Text { text: Ui.tamper; color: Theme.text; font-size: 12px; wrap: word-wrap; horizontal-stretch: 1; }
+            }
+        }
+
+        if Ui.tab == 0: HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            for p in Ui.profiles: Chip {
+                text: p.name;
+                icon: p.icon;
+                active: p.active;
+                clicked => { Ui.set-profile(p.name); }
+            }
+        }
+
+        if Ui.tab == 0: AppsTab { vertical-stretch: 1; }
+        if Ui.tab == 1: SecurityTab { vertical-stretch: 1; }
+        if Ui.tab == 2: ActivityTab { vertical-stretch: 1; }
+        if Ui.tab == 3: AboutTab { vertical-stretch: 1; }
+
+        Rectangle {
+            height: 64px;
+            HorizontalLayout {
+                TabButton { icon: @image-url("icons/apps.svg"); label: "Apps"; index: 0; }
+                TabButton { icon: @image-url("icons/shield.svg"); label: "Security"; index: 1; }
+                TabButton { icon: @image-url("icons/activity.svg"); label: "Activity"; index: 2; }
+                TabButton { icon: @image-url("icons/info.svg"); label: "About"; index: 3; }
+            }
+            Rectangle { y: 0; height: 1px; background: Theme.line; }
+        }
+    }
+
+    if Ui.detail-open: Sheet {
+        title: Ui.detail-app.name;
+        close => { Ui.detail-open = false; }
+        Card {
+            VerticalLayout {
+                Row {
+                    title: "Lock this app";
+                    has-icon: true;
+                    icon: @image-url("icons/lock.svg");
+                    Toggle {
+                        y: (parent.height - self.height) / 2;
+                        checked <=> Ui.detail-locked;
+                    }
+                }
+                Divider { }
+                Row {
+                    title: "Only lock at certain times";
+                    subtitle: "For example games on school nights";
+                    has-icon: true;
+                    icon: @image-url("icons/clock.svg");
+                    Toggle {
+                        y: (parent.height - self.height) / 2;
+                        checked <=> Ui.detail-schedule;
+                    }
+                }
+                if Ui.detail-schedule: VerticalLayout {
+                    padding: 16px;
+                    padding-top: 4px;
+                    spacing: 12px;
+                    HorizontalLayout {
+                        spacing: 6px;
+                        alignment: center;
+                        DayChip { label: "M"; index: 0; }
+                        DayChip { label: "T"; index: 1; }
+                        DayChip { label: "W"; index: 2; }
+                        DayChip { label: "T"; index: 3; }
+                        DayChip { label: "F"; index: 4; }
+                        DayChip { label: "S"; index: 5; }
+                        DayChip { label: "S"; index: 6; }
+                    }
+                    HorizontalLayout {
+                        spacing: 10px;
+                        Text { text: "From"; color: Theme.sub; vertical-alignment: center; }
+                        LineEdit { text <=> Ui.detail-from; placeholder-text: "20:00"; }
+                        Text { text: "to"; color: Theme.sub; vertical-alignment: center; }
+                        LineEdit { text <=> Ui.detail-to; placeholder-text: "07:00"; }
+                    }
+                }
+                Divider { }
+                VerticalLayout {
+                    padding: 16px;
+                    spacing: 10px;
+                    Text { text: "Lock again after unlocking"; color: Theme.text; font-size: 14px; font-weight: 600; }
+                    Segmented {
+                        options: ["Default", "Never", "1 min", "5 min", "15 min", "1 h"];
+                        selected <=> Ui.detail-relock;
+                    }
+                }
+            }
+        }
+        if Ui.detail-error != "": Text { text: Ui.detail-error; color: Theme.danger; font-size: 13px; }
+        Button {
+            text: "Save";
+            clicked => { Ui.detail-save(); }
+        }
+    }
+
+    if Ui.sheet == "change": Rectangle {
+        background: Theme.bg;
+        TouchArea { }
+        if Ui.change-step == 0: VerticalLayout {
+            padding: 24px;
+            spacing: 12px;
+            alignment: center;
+            Text { text: "New unlock method"; color: Theme.text; font-size: 22px; font-weight: 700; horizontal-alignment: center; }
+            Button { text: "PIN"; primary: false; has-icon: true; icon: @image-url("icons/dialpad.svg"); clicked => { Ui.change-choose("pin"); } }
+            Button { text: "Pattern"; primary: false; has-icon: true; icon: @image-url("icons/pattern.svg"); clicked => { Ui.change-choose("pattern"); } }
+            Button { text: "Password"; primary: false; has-icon: true; icon: @image-url("icons/text.svg"); clicked => { Ui.change-choose("password"); } }
+            HorizontalLayout {
+                alignment: center;
+                LinkText { text: "Cancel"; clicked => { Ui.sheet = ""; } }
+            }
+        }
+        if Ui.change-step == 1: EntryPanel { }
+    }
+
+    if Ui.sheet == "recovery": Sheet {
+        title: "Your new recovery code";
+        close => { Ui.sheet = ""; }
+        Text {
+            text: "Save this code. The old one no longer works.";
+            color: Theme.sub;
+            wrap: word-wrap;
+        }
+        Card {
+            height: 64px;
+            Text {
+                text: Ui.recovery-code;
+                color: Theme.text;
+                font-size: 20px;
+                font-family: "monospace";
+                font-weight: 700;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+        HorizontalLayout {
+            spacing: 10px;
+            Button {
+                text: "Copy";
+                primary: false;
+                has-icon: true;
+                icon: @image-url("icons/copy.svg");
+                clicked => { Ui.copy-text(Ui.recovery-code); }
+            }
+            Button { text: "Done"; clicked => { Ui.sheet = ""; } }
+        }
+    }
+
+    if Ui.toast != "": Rectangle {
+        y: parent.height - self.height - 84px;
+        x: (parent.width - self.width) / 2;
+        width: min(parent.width - 40px, tt.preferred-width + 36px);
+        height: 40px;
+        border-radius: 20px;
+        background: Theme.dark ? #F3F4F6 : #111827;
+        tt := Text {
+            text: Ui.toast;
+            color: Theme.dark ? #111827 : white;
+            font-size: 13px;
+            font-weight: 600;
+            horizontal-alignment: center;
+        }
+    }
+}

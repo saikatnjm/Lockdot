@@ -1,0 +1,998 @@
+//! The main Lockdot window: first-run setup, PIN gate, apps, security,
+//! activity and about.
+
+use crate::pattern::Pattern;
+use crate::system;
+use crate::{ActivityItem, AppItem, MainWindow, ProfileItem, Theme, Ui};
+use lockdot_core::apps::DiscoveredApp;
+use lockdot_core::config::{Config, Theme as CfgTheme};
+use lockdot_core::ipc::{self, Request, Response, StatusInfo};
+use lockdot_core::schedule::Schedule;
+use lockdot_core::secret::{self, LockType};
+use lockdot_core::{audit, paths};
+use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::time::{Duration, Instant};
+
+const RELOCK_MINUTES: [u32; 5] = [0, 1, 5, 15, 60];
+const DETAIL_RELOCK: [Option<u32>; 6] = [None, Some(0), Some(1), Some(5), Some(15), Some(60)];
+const ATTEMPTS: [u32; 3] = [3, 5, 10];
+
+/// What happens after the PIN gate is passed.
+#[derive(Clone, Copy, PartialEq)]
+pub enum After {
+    Open,
+    Quit,
+    Pause(u32),
+    Profile,
+}
+
+#[derive(Clone, PartialEq)]
+enum Flow {
+    SetupFirst(LockType),
+    SetupConfirm(LockType, String),
+    Gate,
+    ChangeFirst(LockType),
+    ChangeConfirm(LockType, String),
+}
+
+struct State {
+    cfg: Config,
+    flow: Flow,
+    pin: String,
+    pattern: Pattern,
+    apps: Vec<DiscoveredApp>,
+    session_secret: Option<String>,
+    after: After,
+    pending_profile: Option<String>,
+    detail_id: Option<String>,
+    wait_until: Option<Instant>,
+    local_failed: u32,
+    toast_until: Option<Instant>,
+    status: Option<StatusInfo>,
+}
+
+type St = Rc<RefCell<State>>;
+
+pub fn run(after: After) -> Result<(), slint::PlatformError> {
+    let ui = MainWindow::new()?;
+    let cfg = Config::load();
+    let g = ui.global::<Ui>();
+    g.set_version(lockdot_core::VERSION.into());
+    g.set_signature(lockdot_core::SIGNATURE.trim_matches('\n').into());
+    g.set_is_linux(cfg!(target_os = "linux"));
+    ui.global::<Theme>().set_mode(match cfg.theme {
+        CfgTheme::System => 0,
+        CfgTheme::Light => 1,
+        CfgTheme::Dark => 2,
+    });
+    if cfg.theme != CfgTheme::System {
+        ui.invoke_apply_theme();
+    }
+
+    let setup_done = cfg.is_set_up();
+    let st: St = Rc::new(RefCell::new(State {
+        cfg,
+        flow: Flow::Gate,
+        pin: String::new(),
+        pattern: Pattern::default(),
+        apps: vec![],
+        session_secret: None,
+        after,
+        pending_profile: None,
+        detail_id: None,
+        wait_until: None,
+        local_failed: 0,
+        toast_until: None,
+        status: None,
+    }));
+
+    if !setup_done {
+        g.set_page(0);
+        g.set_setup_step(0);
+    } else if st.borrow().cfg.security.protect_settings || after != After::Open {
+        open_gate(&ui, &st, after);
+    } else {
+        g.set_page(2);
+    }
+
+    load_apps(&ui, &st);
+    wire(&ui, &st);
+    refresh(&ui, &st);
+    sync_settings(&ui, &st);
+
+    // Status refresh + lockout countdown + toast timeout.
+    let timer = slint::Timer::default();
+    {
+        let weak = ui.as_weak();
+        let st = st.clone();
+        let mut ticks = 0u32;
+        timer.start(slint::TimerMode::Repeated, Duration::from_millis(500), move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let g = ui.global::<Ui>();
+            let left = st.borrow().wait_until.map(|t| t.saturating_duration_since(Instant::now()).as_secs() as u32).unwrap_or(0);
+            if left == 0 && st.borrow().wait_until.is_some() {
+                st.borrow_mut().wait_until = None;
+                g.set_entry_message("".into());
+                g.set_entry_error(false);
+            }
+            g.set_wait_secs(left as i32);
+            g.set_wait_text(format!("Too many tries. Try again in {}:{:02}", left / 60, left % 60).into());
+            if st.borrow().toast_until.is_some_and(|t| Instant::now() > t) {
+                st.borrow_mut().toast_until = None;
+                g.set_toast("".into());
+            }
+            ticks += 1;
+            if ticks % 4 == 0 && g.get_page() == 2 {
+                // Pick up changes made elsewhere (tray, lock screen recovery).
+                if !g.get_detail_open() && g.get_sheet().is_empty() {
+                    st.borrow_mut().cfg = Config::load();
+                }
+                refresh_status(&ui, &st);
+            }
+        });
+    }
+
+    ui.run()?;
+    drop(timer);
+    Ok(())
+}
+
+fn toast(ui: &MainWindow, st: &St, text: &str) {
+    ui.global::<Ui>().set_toast(text.into());
+    st.borrow_mut().toast_until = Some(Instant::now() + Duration::from_millis(2600));
+}
+
+fn reload_engine() {
+    let _ = ipc::request(&Request::Reload);
+}
+
+fn save(ui: &MainWindow, st: &St) {
+    if let Err(e) = st.borrow().cfg.save() {
+        toast(ui, st, &format!("Couldn't save settings: {e}"));
+        return;
+    }
+    reload_engine();
+}
+
+// ---------------------------------------------------------------- entry ---
+
+fn reset_entry(ui: &MainWindow, st: &St) {
+    let g = ui.global::<Ui>();
+    let mut s = st.borrow_mut();
+    s.pin.clear();
+    s.pattern.clear();
+    g.set_entry_typed(0);
+    g.set_entry_password("".into());
+    g.set_lit(ModelRc::new(VecModel::from(vec![false; 9])));
+    g.set_path_cmds("M 0 0".into());
+}
+
+fn begin_entry(ui: &MainWindow, st: &St, flow: Flow, title: &str, subtitle: &str) {
+    let g = ui.global::<Ui>();
+    let (mode, pin_len) = match &flow {
+        Flow::SetupFirst(t) | Flow::ChangeFirst(t) => (*t, 0),
+        Flow::SetupConfirm(t, first) | Flow::ChangeConfirm(t, first) => {
+            (*t, if *t == LockType::Pin { first.len() as u32 } else { 0 })
+        }
+        Flow::Gate => (st.borrow().cfg.lock_type, st.borrow().cfg.pin_length),
+    };
+    st.borrow_mut().flow = flow;
+    reset_entry(ui, st);
+    g.set_entry_mode(mode.as_str().into());
+    g.set_entry_pin_length(pin_len as i32);
+    g.set_entry_title(title.into());
+    g.set_entry_subtitle(subtitle.into());
+    g.set_entry_message("".into());
+    g.set_entry_error(false);
+}
+
+fn open_gate(ui: &MainWindow, st: &St, after: After) {
+    st.borrow_mut().after = after;
+    let what = match st.borrow().cfg.lock_type {
+        LockType::Pin => "PIN",
+        LockType::Pattern => "pattern",
+        LockType::Password => "password",
+    };
+    let sub = match after {
+        After::Open => format!("Enter your {what} to open settings"),
+        After::Quit => format!("Enter your {what} to quit Lockdot"),
+        After::Pause(_) => format!("Enter your {what} to pause protection"),
+        After::Profile => format!("Enter your {what} to switch profile"),
+    };
+    begin_entry(ui, st, Flow::Gate, "Lockdot is locked", &sub);
+    let g = ui.global::<Ui>();
+    let bio = st.borrow().cfg.security.biometrics
+        && ipc::status().and_then(|s| s.biometric).is_some();
+    g.set_entry_show_bio(bio);
+    g.set_page(1);
+}
+
+fn current_secret(ui: &MainWindow, st: &St) -> String {
+    let s = st.borrow();
+    let mode = match &s.flow {
+        Flow::SetupFirst(t) | Flow::ChangeFirst(t) | Flow::SetupConfirm(t, _) | Flow::ChangeConfirm(t, _) => *t,
+        Flow::Gate => s.cfg.lock_type,
+    };
+    match mode {
+        LockType::Pin => s.pin.clone(),
+        LockType::Pattern => s.pattern.secret(),
+        LockType::Password => ui.global::<Ui>().get_entry_password().to_string(),
+    }
+}
+
+fn entry_error(ui: &MainWindow, st: &St, msg: &str) {
+    reset_entry(ui, st);
+    let g = ui.global::<Ui>();
+    g.set_entry_error(true);
+    g.set_entry_message(msg.into());
+}
+
+fn submit(ui: &MainWindow, st: &St) {
+    let secret = current_secret(ui, st);
+    if secret.is_empty() {
+        return;
+    }
+    let flow = st.borrow().flow.clone();
+    let is_setup = matches!(flow, Flow::SetupFirst(_) | Flow::SetupConfirm(..));
+    match flow {
+        Flow::SetupFirst(t) | Flow::ChangeFirst(t) => {
+            if let Err(m) = secret::validate(t, &secret) {
+                entry_error(ui, st, m);
+                return;
+            }
+            let again = match t {
+                LockType::Pin => "Enter the same PIN again",
+                LockType::Pattern => "Draw the same pattern again",
+                LockType::Password => "Type the same password again",
+            };
+            let next = if is_setup {
+                Flow::SetupConfirm(t, secret)
+            } else {
+                Flow::ChangeConfirm(t, secret)
+            };
+            begin_entry(ui, st, next, "Confirm", again);
+        }
+        Flow::SetupConfirm(t, first) | Flow::ChangeConfirm(t, first) => {
+            if secret != first {
+                entry_error(ui, st, "That didn't match. Try again.");
+                return;
+            }
+            {
+                let mut s = st.borrow_mut();
+                s.cfg.lock_type = t;
+                s.cfg.secret_hash = Some(secret::hash(&secret));
+                s.cfg.pin_length = if t == LockType::Pin { secret.len() as u32 } else { 0 };
+                s.session_secret = Some(secret.clone());
+            }
+            let g = ui.global::<Ui>();
+            if is_setup {
+                let code = secret::new_recovery_code();
+                st.borrow_mut().cfg.recovery_hash = Some(secret::hash(&code));
+                save(ui, st);
+                g.set_recovery_code(code.into());
+                g.set_recovery_saved(false);
+                g.set_setup_step(3);
+            } else {
+                save(ui, st);
+                audit::log("settings", None, Some("unlock method changed"));
+                g.set_sheet("".into());
+                toast(ui, st, "Unlock method changed");
+            }
+            sync_settings(ui, st);
+        }
+        Flow::Gate => gate_check(ui, st, secret),
+    }
+}
+
+fn gate_check(ui: &MainWindow, st: &St, secret: String) {
+    // Ask the engine (it keeps the wrong-try count); check locally if it's not running.
+    let resp = ipc::request(&Request::Verify { prompt: None, secret: secret.clone() });
+    let (ok, attempts_left, wait) = match resp {
+        Ok(Response::Verified { ok, attempts_left, wait_secs }) => (ok, attempts_left, wait_secs),
+        _ => {
+            if st.borrow().wait_until.is_some() {
+                return;
+            }
+            let ok = st.borrow().cfg.secret_hash.as_deref().is_some_and(|h| secret::verify(&secret, h));
+            let mut s = st.borrow_mut();
+            if ok {
+                s.local_failed = 0;
+                (true, 5, 0)
+            } else {
+                s.local_failed += 1;
+                let max = s.cfg.security.max_attempts.max(1);
+                if s.local_failed >= max {
+                    s.local_failed = 0;
+                    (false, 0, s.cfg.security.lockout_seconds.max(5))
+                } else {
+                    (false, max - s.local_failed, 0)
+                }
+            }
+        }
+    };
+    if ok {
+        st.borrow_mut().session_secret = Some(secret);
+        gate_passed(ui, st);
+    } else if wait > 0 {
+        st.borrow_mut().wait_until = Some(Instant::now() + Duration::from_secs(wait as u64));
+        entry_error(ui, st, "");
+    } else {
+        entry_error(ui, st, &format!("Wrong. {attempts_left} {} left", if attempts_left == 1 { "try" } else { "tries" }));
+    }
+}
+
+fn gate_passed(ui: &MainWindow, st: &St) {
+    let g = ui.global::<Ui>();
+    let after = st.borrow().after;
+    st.borrow_mut().after = After::Open;
+    g.set_page(2);
+    let secret = st.borrow().session_secret.clone();
+    match after {
+        After::Open => {}
+        After::Quit => do_quit(ui, st),
+        After::Pause(m) => do_pause(ui, st, m),
+        After::Profile => {
+            if let Some(p) = st.borrow_mut().pending_profile.take() {
+                let _ = secret;
+                do_profile(ui, st, &p);
+            }
+        }
+    }
+    refresh(ui, st);
+}
+
+// -------------------------------------------------------------- actions ---
+
+fn do_quit(ui: &MainWindow, st: &St) {
+    let Some(secret) = st.borrow().session_secret.clone() else { return };
+    match ipc::request(&Request::Quit { secret }) {
+        Ok(Response::Verified { ok: true, .. }) => {
+            st.borrow_mut().cfg.start_on_login = false;
+            let _ = st.borrow().cfg.save();
+            system::set_autostart(false);
+            toast(ui, st, "Lockdot stopped. Turn it on again any time.");
+        }
+        Ok(_) => toast(ui, st, "Couldn't stop Lockdot"),
+        Err(_) => toast(ui, st, "Lockdot is already stopped"),
+    }
+    refresh_status(ui, st);
+}
+
+fn do_pause(ui: &MainWindow, st: &St, minutes: u32) {
+    let Some(secret) = st.borrow().session_secret.clone() else { return };
+    match ipc::request(&Request::Pause { secret, minutes }) {
+        Ok(Response::Verified { ok: true, .. }) => {
+            toast(ui, st, if minutes == 0 { "Protection is back on" } else { "Protection paused" });
+        }
+        _ => toast(ui, st, "Lockdot engine is not running"),
+    }
+    refresh_status(ui, st);
+}
+
+fn do_profile(ui: &MainWindow, st: &St, name: &str) {
+    let secret = st.borrow().session_secret.clone();
+    match ipc::request(&Request::SetProfile { name: name.into(), secret }) {
+        Ok(Response::Ok) => {}
+        Ok(Response::Verified { ok: false, .. }) => {
+            toast(ui, st, "Wrong PIN");
+            return;
+        }
+        _ => {
+            // Engine not running: just save it.
+            st.borrow_mut().cfg.active_profile = name.into();
+            let _ = st.borrow().cfg.save();
+        }
+    }
+    st.borrow_mut().cfg = Config::load();
+    toast(ui, st, &format!("{name} profile"));
+    refresh(ui, st);
+}
+
+// ---------------------------------------------------------------- apps ---
+
+fn load_apps(ui: &MainWindow, st: &St) {
+    let weak = ui.as_weak();
+    let st2 = Rc::downgrade(st);
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = tx.send(lockdot_core::apps::discover());
+        let _ = slint::invoke_from_event_loop(move || {});
+    });
+    // Poll for the result on the UI thread (images must be made here).
+    let timer = Rc::new(slint::Timer::default());
+    let t2 = timer.clone();
+    timer.start(slint::TimerMode::Repeated, Duration::from_millis(100), move || {
+        if let Ok(apps) = rx.try_recv() {
+            if let (Some(ui), Some(st)) = (weak.upgrade(), st2.upgrade()) {
+                st.borrow_mut().apps = apps;
+                ui.global::<Ui>().set_apps_loading(false);
+                rebuild_apps(&ui, &st);
+            }
+            t2.stop();
+        }
+    });
+    // Keep the timer alive until it stops itself.
+    std::mem::forget(timer);
+}
+
+fn subtitle(cfg: &Config, id: &str, locked: bool) -> String {
+    if !locked {
+        return "Not locked".into();
+    }
+    match cfg.app(id).and_then(|a| a.schedule.as_ref()) {
+        Some(s) => format!("Locked {}", s.describe()),
+        None => "Locked".into(),
+    }
+}
+
+fn rebuild_apps(ui: &MainWindow, st: &St) {
+    let g = ui.global::<Ui>();
+    let query = g.get_search().to_lowercase();
+    let s = st.borrow();
+    let mut list: Vec<(bool, String, String, Option<String>)> = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    for a in &s.apps {
+        seen.insert(a.id.clone());
+        list.push((s.cfg.is_app_locked_in_profile(&a.id), a.id.clone(), a.name.clone(), a.icon.clone()));
+    }
+    // Apps in the settings that weren't found on disk any more.
+    for a in &s.cfg.apps {
+        if !seen.contains(&a.id) && s.cfg.is_app_locked_in_profile(&a.id) {
+            list.push((true, a.id.clone(), a.name.clone(), a.icon.clone()));
+        }
+    }
+    let locked_count = list.iter().filter(|x| x.0).count();
+    list.retain(|(_, _, name, _)| query.is_empty() || name.to_lowercase().contains(&query));
+    list.sort_by(|a, b| b.0.cmp(&a.0).then(a.2.to_lowercase().cmp(&b.2.to_lowercase())));
+    let items: Vec<AppItem> = list
+        .into_iter()
+        .map(|(locked, id, name, icon)| {
+            let img = system::icon(icon.as_deref());
+            AppItem {
+                subtitle: subtitle(&s.cfg, &id, locked).into(),
+                id: id.into(),
+                letter: system::letter_for(&name).into(),
+                tint: system::tint_for(&name),
+                has_icon: img.is_some(),
+                icon: img.unwrap_or_default(),
+                name: name.into(),
+                locked,
+            }
+        })
+        .collect();
+    g.set_locked_count(locked_count as i32);
+    g.set_apps(ModelRc::new(VecModel::from(items)));
+}
+
+fn find_rule(st: &St, id: &str) -> Option<lockdot_core::config::AppRule> {
+    let s = st.borrow();
+    s.apps
+        .iter()
+        .find(|a| a.id == id)
+        .map(|a| {
+            let mut r = a.to_rule();
+            if let Some(old) = s.cfg.app(id) {
+                r.schedule = old.schedule.clone();
+                r.relock_minutes = old.relock_minutes;
+            }
+            r
+        })
+        .or_else(|| s.cfg.app(id).cloned())
+}
+
+// ---------------------------------------------------------- refreshing ---
+
+fn refresh(ui: &MainWindow, st: &St) {
+    refresh_status(ui, st);
+    refresh_profiles(ui, st);
+    refresh_activity(ui);
+    rebuild_apps(ui, st);
+}
+
+fn refresh_status(ui: &MainWindow, st: &St) {
+    let g = ui.global::<Ui>();
+    let status = ipc::status();
+    let apps = {
+        let s = st.borrow();
+        let n = s.cfg.locked_apps().len();
+        format!("{n} {} locked · {}", if n == 1 { "app" } else { "apps" }, s.cfg.active_profile)
+    };
+    match &status {
+        None => {
+            g.set_status_kind(3);
+            g.set_status_title("Protection is off".into());
+            g.set_status_detail("The Lockdot engine isn't running".into());
+        }
+        Some(s) if s.paused_secs > 0 => {
+            g.set_status_kind(1);
+            let m = s.paused_secs.div_ceil(60);
+            g.set_status_title(format!("Paused for {m} more min").into());
+            g.set_status_detail("Locked apps open without a PIN until then".into());
+        }
+        Some(s) if !s.setup_done => {
+            g.set_status_kind(2);
+            g.set_status_title("Not set up yet".into());
+            g.set_status_detail("Choose a PIN to start".into());
+        }
+        Some(s) => {
+            g.set_status_kind(0);
+            g.set_status_title("Protection is on".into());
+            let extra = if s.waiting.is_empty() { String::new() } else { format!(" · {} waiting", s.waiting.len()) };
+            g.set_status_detail(format!("{apps}{extra}").into());
+        }
+    }
+    g.set_tamper(status.as_ref().and_then(|s| s.tamper_warning.clone()).unwrap_or_default().into());
+    g.set_bio_name(status.as_ref().and_then(|s| s.biometric.clone()).unwrap_or_default().into());
+    g.set_helper_active(status.as_ref().is_some_and(|s| s.helper_active));
+    st.borrow_mut().status = status;
+}
+
+fn refresh_profiles(ui: &MainWindow, st: &St) {
+    let cfg = &st.borrow().cfg;
+    let items: Vec<ProfileItem> = cfg
+        .profiles
+        .iter()
+        .map(|p| ProfileItem {
+            name: p.name.clone().into(),
+            icon: profile_icon(&p.icon),
+            active: p.name == cfg.active_profile,
+            guest: p.lock_everything,
+        })
+        .collect();
+    ui.global::<Ui>().set_profiles(ModelRc::new(VecModel::from(items)));
+}
+
+fn svg(bytes: &'static [u8]) -> Image {
+    Image::load_from_svg_data(bytes).unwrap_or_default()
+}
+
+fn profile_icon(key: &str) -> Image {
+    match key {
+        "home" => svg(include_bytes!("../ui/icons/home.svg")),
+        "work" => svg(include_bytes!("../ui/icons/work.svg")),
+        "guest" => svg(include_bytes!("../ui/icons/guest.svg")),
+        _ => svg(include_bytes!("../ui/icons/star.svg")),
+    }
+}
+
+fn refresh_activity(ui: &MainWindow) {
+    let g = ui.global::<Ui>();
+    let today = chrono::Local::now().format("%Y-%m-%d").to_string();
+    let items: Vec<ActivityItem> = audit::recent(60)
+        .into_iter()
+        .map(|e| {
+            let (title, icon, tint) = describe(&e.kind);
+            let time = if e.ts.starts_with(&today) { e.ts.get(11..16).unwrap_or("").to_string() } else { e.ts.get(5..10).unwrap_or("").replace('-', "/") };
+            let detail = match (&e.app, &e.detail) {
+                (Some(a), Some(d)) if e.kind != "intruder" => format!("{a} · {d}"),
+                (Some(a), _) => a.clone(),
+                (None, Some(d)) => d.clone(),
+                _ => String::new(),
+            };
+            ActivityItem { title: title.into(), detail: detail.into(), time: time.into(), icon, tint }
+        })
+        .collect();
+    g.set_activity(ModelRc::new(VecModel::from(items)));
+
+    let mut photos: Vec<_> = std::fs::read_dir(paths::intruder_dir())
+        .map(|rd| rd.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "jpg")).collect())
+        .unwrap_or_default();
+    photos.sort();
+    photos.reverse();
+    let imgs: Vec<Image> = photos.iter().take(6).filter_map(|p| Image::load_from_path(p).ok()).collect();
+    g.set_intruders(ModelRc::new(VecModel::from(imgs)));
+}
+
+fn describe(kind: &str) -> (&'static str, Image, slint::Color) {
+    let c = |r, g, b| slint::Color::from_rgb_u8(r, g, b);
+    let accent = c(79, 70, 229);
+    let red = c(220, 38, 38);
+    let green = c(22, 163, 74);
+    let grey = c(107, 114, 128);
+    let amber = c(217, 119, 6);
+    match kind {
+        "unlocked" => ("Unlocked", svg(include_bytes!("../ui/icons/unlock.svg")), green),
+        "blocked" => ("Asked for unlock", svg(include_bytes!("../ui/icons/lock.svg")), accent),
+        "wrong-secret" => ("Wrong try", svg(include_bytes!("../ui/icons/close.svg")), red),
+        "lockout" => ("Too many wrong tries", svg(include_bytes!("../ui/icons/shield-off.svg")), red),
+        "intruder" => ("Intruder photo", svg(include_bytes!("../ui/icons/camera.svg")), red),
+        "relocked" => ("Locked again", svg(include_bytes!("../ui/icons/lock.svg")), accent),
+        "cancelled" => ("Closed without unlocking", svg(include_bytes!("../ui/icons/close.svg")), grey),
+        "tamper" => ("Protection was stopped", svg(include_bytes!("../ui/icons/shield-off.svg")), red),
+        "paused" => ("Protection paused", svg(include_bytes!("../ui/icons/pause.svg")), amber),
+        "resumed" => ("Protection resumed", svg(include_bytes!("../ui/icons/shield.svg")), green),
+        "profile" => ("Profile changed", svg(include_bytes!("../ui/icons/guest.svg")), accent),
+        "started" => ("Protection started", svg(include_bytes!("../ui/icons/shield.svg")), green),
+        "stopped" => ("Protection stopped", svg(include_bytes!("../ui/icons/power.svg")), grey),
+        "recovered" => ("PIN reset with recovery code", svg(include_bytes!("../ui/icons/key.svg")), amber),
+        _ => ("Settings changed", svg(include_bytes!("../ui/icons/info.svg")), grey),
+    }
+}
+
+fn sync_settings(ui: &MainWindow, st: &St) {
+    let g = ui.global::<Ui>();
+    let c = &st.borrow().cfg;
+    g.set_lock_type_name(match c.lock_type {
+        LockType::Pin => "PIN",
+        LockType::Pattern => "Pattern",
+        LockType::Password => "Password",
+    }.into());
+    g.set_biometrics(c.security.biometrics);
+    g.set_relock_exit(c.relock.on_app_exit);
+    g.set_relock_screen(c.relock.on_screen_lock);
+    g.set_relock_index(RELOCK_MINUTES.iter().position(|m| *m == c.relock.after_minutes).unwrap_or(0) as i32);
+    g.set_close_on_relock(c.relock.close_on_relock);
+    g.set_attempts_index(ATTEMPTS.iter().position(|m| *m == c.security.max_attempts).unwrap_or(1) as i32);
+    g.set_intruder(c.security.intruder_photo);
+    g.set_protect_settings(c.security.protect_settings);
+    g.set_start_on_login(c.start_on_login);
+}
+
+// --------------------------------------------------------------- wiring ---
+
+fn wire(ui: &MainWindow, st: &St) {
+    let g = ui.global::<Ui>();
+
+    macro_rules! cb {
+        ($method:ident, |$ui:ident, $st:ident $(, $arg:ident : $t:ty)*| $body:block) => {{
+            let weak = ui.as_weak();
+            let st = st.clone();
+            g.$method(move |$($arg: $t),*| {
+                let Some($ui) = weak.upgrade() else { return Default::default() };
+                let $st = &st;
+                $body
+            });
+        }};
+    }
+
+    cb!(on_setup_start, |ui, _st| { ui.global::<Ui>().set_setup_step(1); });
+    cb!(on_setup_choose, |ui, st, kind: SharedString| {
+        let t = LockType::parse(&kind);
+        let (title, sub) = match t {
+            LockType::Pin => ("Create a PIN", "Use 4 to 12 digits"),
+            LockType::Pattern => ("Draw a pattern", "Connect at least 4 dots"),
+            LockType::Password => ("Create a password", "At least 4 characters"),
+        };
+        begin_entry(&ui, st, Flow::SetupFirst(t), title, sub);
+        ui.global::<Ui>().set_entry_show_bio(false);
+        ui.global::<Ui>().set_setup_step(2);
+    });
+    cb!(on_entry_back, |ui, st| {
+        let g = ui.global::<Ui>();
+        let flow = st.borrow().flow.clone();
+        match flow {
+            Flow::SetupFirst(_) => g.set_setup_step(1),
+            Flow::SetupConfirm(t, _) => ui.global::<Ui>().invoke_setup_choose(t.as_str().into()),
+            Flow::ChangeFirst(_) => g.set_change_step(0),
+            Flow::ChangeConfirm(t, _) => g.invoke_change_choose(t.as_str().into()),
+            Flow::Gate => {}
+        }
+    });
+    cb!(on_entry_digit, |ui, st, d: SharedString| {
+        let g = ui.global::<Ui>();
+        if st.borrow().wait_until.is_some() {
+            return;
+        }
+        let auto = {
+            let mut s = st.borrow_mut();
+            if s.pin.len() >= 12 {
+                return;
+            }
+            s.pin.push_str(&d);
+            g.set_entry_typed(s.pin.len() as i32);
+            g.set_entry_error(false);
+            g.set_entry_message("".into());
+            let want = g.get_entry_pin_length();
+            want > 0 && s.pin.len() as i32 == want
+        };
+        if auto {
+            submit(&ui, st);
+        }
+    });
+    cb!(on_entry_delete, |ui, st| {
+        let mut s = st.borrow_mut();
+        s.pin.pop();
+        ui.global::<Ui>().set_entry_typed(s.pin.len() as i32);
+    });
+    cb!(on_entry_submit, |ui, st| { submit(&ui, st); });
+    cb!(on_pattern_down, |ui, st, x: f32, y: f32| {
+        let g = ui.global::<Ui>();
+        let mut s = st.borrow_mut();
+        s.pattern.down(x, y);
+        g.set_entry_error(false);
+        g.set_entry_message("".into());
+        g.set_lit(ModelRc::new(VecModel::from(s.pattern.lit())));
+        g.set_path_cmds(s.pattern.path().into());
+    });
+    cb!(on_pattern_move, |ui, st, x: f32, y: f32| {
+        let g = ui.global::<Ui>();
+        let mut s = st.borrow_mut();
+        s.pattern.moved(x, y);
+        g.set_lit(ModelRc::new(VecModel::from(s.pattern.lit())));
+        g.set_path_cmds(s.pattern.path().into());
+    });
+    cb!(on_pattern_up, |ui, st| {
+        let secret = st.borrow_mut().pattern.up();
+        ui.global::<Ui>().set_path_cmds(st.borrow().pattern.path().into());
+        if !secret.is_empty() {
+            submit(&ui, st);
+        }
+    });
+    cb!(on_entry_bio, |ui, st| {
+        let g = ui.global::<Ui>();
+        g.set_entry_message("Touch the fingerprint reader".into());
+        g.set_entry_error(false);
+        let weak = ui.as_weak();
+        std::thread::spawn(move || {
+            let resp = lockdot_core::ipc::Conn::connect().and_then(|mut c| {
+                c.send(&Request::Biometric { prompt: None })?;
+                c.recv::<Response>()
+            });
+            let ok = matches!(resp, Ok(Some(Response::Verified { ok: true, .. })));
+            let msg = match resp {
+                Ok(Some(Response::BiometricFailed { message })) => message,
+                _ => String::new(),
+            };
+            let _ = slint::invoke_from_event_loop(move || {
+                let Some(ui) = weak.upgrade() else { return };
+                BIO_RESULT.with(|f| {
+                    if let Some(f) = f.borrow().as_ref() {
+                        f(&ui, ok, msg);
+                    }
+                });
+            });
+        });
+        let _ = st;
+    });
+    {
+        let st = st.clone();
+        BIO_RESULT.with(|f| {
+            *f.borrow_mut() = Some(Box::new(move |ui: &MainWindow, ok: bool, msg: String| {
+                if ok {
+                    // Biometrics open settings, but actions that need the secret will ask for it.
+                    gate_passed(ui, &st);
+                } else {
+                    let g = ui.global::<Ui>();
+                    g.set_entry_message(msg.into());
+                    g.set_entry_error(true);
+                }
+            }));
+        });
+    }
+    cb!(on_setup_recovery_done, |ui, _st| { ui.global::<Ui>().set_setup_step(4); });
+    cb!(on_setup_finish, |ui, st| {
+        {
+            let mut s = st.borrow_mut();
+            s.cfg.start_on_login = true;
+        }
+        save(&ui, st);
+        system::set_autostart(true);
+        system::start_engine();
+        audit::log("settings", None, Some("set up"));
+        ui.global::<Ui>().set_setup_step(5);
+        sync_settings(&ui, st);
+    });
+
+    cb!(on_search_changed, |ui, st, _t: SharedString| { rebuild_apps(&ui, st); });
+    cb!(on_app_toggled, |ui, st, id: SharedString, on: bool| {
+        if let Some(rule) = find_rule(st, &id) {
+            st.borrow_mut().cfg.set_app_locked(rule, on);
+            save(&ui, st);
+            rebuild_apps(&ui, st);
+            refresh_status(&ui, st);
+        }
+    });
+    cb!(on_open_detail, |ui, st, id: SharedString| {
+        let g = ui.global::<Ui>();
+        let Some(item) = g.get_apps().iter().find(|a| a.id == id) else { return };
+        let s = st.borrow();
+        let rule = s.cfg.app(&id);
+        g.set_detail_app(item.clone());
+        g.set_detail_locked(item.locked);
+        let sched = rule.and_then(|r| r.schedule.clone());
+        g.set_detail_schedule(sched.is_some());
+        let days: Vec<bool> = (0..7u8)
+            .map(|d| sched.as_ref().map(|s| s.days.contains(&d)).unwrap_or(d < 5))
+            .collect();
+        g.set_detail_days(ModelRc::new(VecModel::from(days)));
+        g.set_detail_from(sched.as_ref().map(|s| s.from.clone()).unwrap_or_else(|| "20:00".into()).into());
+        g.set_detail_to(sched.as_ref().map(|s| s.to.clone()).unwrap_or_else(|| "07:00".into()).into());
+        let rl = rule.and_then(|r| r.relock_minutes);
+        g.set_detail_relock(DETAIL_RELOCK.iter().position(|v| *v == rl).unwrap_or(0) as i32);
+        g.set_detail_error("".into());
+        drop(s);
+        st.borrow_mut().detail_id = Some(id.to_string());
+        g.set_detail_open(true);
+    });
+    cb!(on_detail_save, |ui, st| {
+        let g = ui.global::<Ui>();
+        let Some(id) = st.borrow().detail_id.clone() else { return };
+        let Some(mut rule) = find_rule(st, &id) else { return };
+        if g.get_detail_schedule() {
+            let days: Vec<u8> = g.get_detail_days().iter().enumerate().filter(|(_, on)| *on).map(|(i, _)| i as u8).collect();
+            let s = Schedule { days, from: g.get_detail_from().trim().to_string(), to: g.get_detail_to().trim().to_string() };
+            if !s.is_valid() {
+                g.set_detail_error("Pick at least one day and use times like 20:00".into());
+                return;
+            }
+            rule.schedule = Some(s);
+        } else {
+            rule.schedule = None;
+        }
+        rule.relock_minutes = DETAIL_RELOCK.get(g.get_detail_relock() as usize).copied().flatten();
+        let locked = g.get_detail_locked();
+        {
+            let mut s = st.borrow_mut();
+            s.cfg.set_app_locked(rule.clone(), locked);
+            if let Some(r) = s.cfg.apps.iter_mut().find(|a| a.id == id) {
+                r.schedule = rule.schedule.clone();
+                r.relock_minutes = rule.relock_minutes;
+            }
+        }
+        save(&ui, st);
+        g.set_detail_open(false);
+        rebuild_apps(&ui, st);
+        toast(&ui, st, "Saved");
+    });
+    cb!(on_set_profile, |ui, st, name: SharedString| {
+        let target = st.borrow().cfg.profiles.iter().find(|p| p.name == name.as_str()).cloned();
+        let Some(target) = target else { return };
+        if target.name == st.borrow().cfg.active_profile {
+            return;
+        }
+        if !target.lock_everything && st.borrow().session_secret.is_none() {
+            st.borrow_mut().pending_profile = Some(name.to_string());
+            open_gate(&ui, st, After::Profile);
+            return;
+        }
+        do_profile(&ui, st, &name);
+    });
+    cb!(on_lock_all, |ui, st| {
+        match ipc::request(&Request::LockAll) {
+            Ok(_) => toast(&ui, st, "All open locked apps are locked again"),
+            Err(_) => toast(&ui, st, "Lockdot engine is not running"),
+        }
+        refresh_status(&ui, st);
+    });
+    cb!(on_setting_bool, |ui, st, key: SharedString, v: bool| {
+        {
+            let mut s = st.borrow_mut();
+            match key.as_str() {
+                "biometrics" => s.cfg.security.biometrics = v,
+                "relock_exit" => s.cfg.relock.on_app_exit = v,
+                "relock_screen" => s.cfg.relock.on_screen_lock = v,
+                "close_on_relock" => s.cfg.relock.close_on_relock = v,
+                "intruder" => s.cfg.security.intruder_photo = v,
+                "protect_settings" => s.cfg.security.protect_settings = v,
+                "start_on_login" => s.cfg.start_on_login = v,
+                _ => {}
+            }
+        }
+        if key.as_str() == "start_on_login" {
+            system::set_autostart(v);
+        }
+        if key.as_str() == "intruder" && v && cfg!(target_os = "linux") {
+            toast(&ui, st, "Needs a webcam and ffmpeg or fswebcam installed");
+        }
+        save(&ui, st);
+        sync_settings(&ui, st);
+    });
+    cb!(on_setting_int, |ui, st, key: SharedString, i: i32| {
+        {
+            let mut s = st.borrow_mut();
+            match key.as_str() {
+                "relock_minutes" => s.cfg.relock.after_minutes = RELOCK_MINUTES.get(i as usize).copied().unwrap_or(0),
+                "max_attempts" => s.cfg.security.max_attempts = ATTEMPTS.get(i as usize).copied().unwrap_or(5),
+                _ => {}
+            }
+        }
+        save(&ui, st);
+    });
+    cb!(on_set_theme, |ui, st, i: i32| {
+        ui.global::<Theme>().set_mode(i);
+        ui.invoke_apply_theme();
+        st.borrow_mut().cfg.theme = match i {
+            1 => CfgTheme::Light,
+            2 => CfgTheme::Dark,
+            _ => CfgTheme::System,
+        };
+        let _ = st.borrow().cfg.save();
+    });
+    cb!(on_change_secret, |ui, _st| {
+        let g = ui.global::<Ui>();
+        g.set_change_step(0);
+        g.set_sheet("change".into());
+    });
+    cb!(on_change_choose, |ui, st, kind: SharedString| {
+        let t = LockType::parse(&kind);
+        let (title, sub) = match t {
+            LockType::Pin => ("New PIN", "Use 4 to 12 digits"),
+            LockType::Pattern => ("New pattern", "Connect at least 4 dots"),
+            LockType::Password => ("New password", "At least 4 characters"),
+        };
+        begin_entry(&ui, st, Flow::ChangeFirst(t), title, sub);
+        ui.global::<Ui>().set_entry_show_bio(false);
+        ui.global::<Ui>().set_change_step(1);
+    });
+    cb!(on_new_recovery, |ui, st| {
+        let code = secret::new_recovery_code();
+        st.borrow_mut().cfg.recovery_hash = Some(secret::hash(&code));
+        save(&ui, st);
+        audit::log("settings", None, Some("new recovery code"));
+        let g = ui.global::<Ui>();
+        g.set_recovery_code(code.into());
+        g.set_sheet("recovery".into());
+    });
+    cb!(on_pause, |ui, st, minutes: i32| {
+        if st.borrow().session_secret.is_none() {
+            open_gate(&ui, st, After::Pause(minutes as u32));
+            return;
+        }
+        do_pause(&ui, st, minutes as u32);
+    });
+    cb!(on_start_engine, |ui, st| {
+        if !st.borrow().cfg.is_set_up() {
+            ui.global::<Ui>().set_page(0);
+            return;
+        }
+        system::start_engine();
+        let weak = ui.as_weak();
+        let st2 = st.clone();
+        slint::Timer::single_shot(Duration::from_millis(900), move || {
+            if let Some(ui) = weak.upgrade() {
+                refresh_status(&ui, &st2);
+            }
+        });
+        toast(&ui, st, "Starting protection…");
+    });
+    cb!(on_quit_engine, |ui, st| {
+        if st.borrow().session_secret.is_none() {
+            open_gate(&ui, st, After::Quit);
+            return;
+        }
+        do_quit(&ui, st);
+    });
+    cb!(on_add_shortcut, |ui, st| {
+        let msg = system::add_shortcut();
+        toast(&ui, st, &msg);
+    });
+    cb!(on_open_url, |_ui, _st, which: SharedString| {
+        let url = match which.as_str() {
+            "site" => lockdot_core::SITE_URL.to_string(),
+            "repo" => lockdot_core::REPO_URL.to_string(),
+            "issues" => format!("{}/issues", lockdot_core::REPO_URL),
+            "coffee" => lockdot_core::COFFEE_URL.to_string(),
+            "author" => lockdot_core::AUTHOR_URL.to_string(),
+            _ => return,
+        };
+        system::open_url(&url);
+    });
+    cb!(on_copy_text, |ui, st, text: SharedString| {
+        if system::copy_text(&text) {
+            toast(&ui, st, "Copied");
+        } else {
+            toast(&ui, st, "Couldn't copy. Please write it down.");
+        }
+    });
+    cb!(on_clear_activity, |ui, _st| {
+        audit::clear();
+        if let Ok(rd) = std::fs::read_dir(paths::intruder_dir()) {
+            for e in rd.flatten() {
+                let _ = std::fs::remove_file(e.path());
+            }
+        }
+        refresh_activity(&ui);
+    });
+    cb!(on_refresh, |ui, st| {
+        st.borrow_mut().cfg = Config::load();
+        refresh(&ui, st);
+        sync_settings(&ui, st);
+    });
+}
+
+type BioFn = Box<dyn Fn(&MainWindow, bool, String)>;
+thread_local! {
+    static BIO_RESULT: RefCell<Option<BioFn>> = const { RefCell::new(None) };
+}

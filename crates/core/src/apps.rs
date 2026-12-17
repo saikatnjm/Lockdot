@@ -82,6 +82,21 @@ pub const NEVER_LOCK: &[&str] = &[
     "lockdot.exe", "lockdotd.exe", "lockdot-helper",
 ];
 
+/// Interpreters and launchers: their versioned names (python3.12, electron28...)
+/// are shared by many programs, so they are never used to match an app.
+const SHARED_PREFIXES: &[&str] = &[
+    "python", "ruby", "perl", "node", "java", "electron", "wine", "gjs", "pkexec", "gapplication",
+    "lua", "php", "mono", "dotnet", "ld-linux", "busybox", "sudo", "lockdot",
+];
+
+/// True for programs that must never be frozen or used to recognise an app.
+pub fn is_never_lock(name: &str) -> bool {
+    let n = name.strip_suffix(".exe").unwrap_or(name);
+    NEVER_LOCK.contains(&name)
+        || NEVER_LOCK.contains(&n)
+        || SHARED_PREFIXES.iter().any(|p| n.starts_with(p))
+}
+
 /// An app found on this computer.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct DiscoveredApp {

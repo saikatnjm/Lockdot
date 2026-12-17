@@ -96,6 +96,8 @@ pub struct Config {
     pub lock_type: LockType,
     pub secret_hash: Option<String>,
     pub recovery_hash: Option<String>,
+    /// PIN length, so the lock screen can unlock as soon as the last digit is typed.
+    pub pin_length: u32,
     pub theme: Theme,
     pub start_on_login: bool,
     pub active_profile: String,
@@ -112,6 +114,7 @@ impl Default for Config {
             lock_type: LockType::Pin,
             secret_hash: None,
             recovery_hash: None,
+            pin_length: 0,
             theme: Theme::System,
             start_on_login: true,
             active_profile: "Personal".into(),

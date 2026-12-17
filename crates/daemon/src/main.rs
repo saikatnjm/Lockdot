@@ -65,6 +65,11 @@ fn main() {
         println!("lockdotd {} — Lockdot protection engine\n\nUsually started on login. Open the `lockdot` app to set it up.", lockdot_core::VERSION);
         return;
     }
+    if args.first().map(String::as_str) == Some("hash") {
+        // Dev/test helper: print the Argon2 hash of a secret.
+        println!("{}", lockdot_core::secret::hash(args.get(1).map(String::as_str).unwrap_or("")));
+        return;
+    }
     let _ = lockdot_core::paths::ensure_dirs();
 
     if ipc::status().is_some() {

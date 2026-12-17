@@ -1,0 +1,26 @@
+// Lockdot colours. `mode`: 0 = follow system, 1 = light, 2 = dark.
+import { Palette } from "std-widgets.slint";
+
+export global Theme {
+    in-out property <int> mode: 0;
+    out property <bool> dark: mode == 2 || (mode == 0 && Palette.color-scheme == ColorScheme.dark);
+
+    out property <color> accent: #4F46E5;
+    out property <color> accent-hover: #4338CA;
+    out property <color> accent-soft: dark ? #4F46E533 : #EEF2FF;
+    out property <color> success: #16A34A;
+    out property <color> success-soft: dark ? #16A34A2E : #DCFCE7;
+    out property <color> warn: #D97706;
+    out property <color> warn-soft: dark ? #D977062E : #FEF3C7;
+    out property <color> danger: #DC2626;
+    out property <color> danger-soft: dark ? #DC26262E : #FEE2E2;
+
+    out property <color> bg: dark ? #0B0F19 : #F4F5FA;
+    out property <color> card: dark ? #151A28 : #FFFFFF;
+    out property <color> card2: dark ? #1C2233 : #F3F4F8;
+    out property <color> hover: dark ? #232A3D : #ECEEF5;
+    out property <color> line: dark ? #262C3D : #E5E7EF;
+    out property <color> text: dark ? #F3F4F6 : #111827;
+    out property <color> sub: dark ? #9CA3AF : #6B7280;
+    out property <color> track: dark ? #374151 : #D1D5DB;
+}

@@ -1,0 +1,264 @@
+import { Theme } from "theme.slint";
+
+export component Icon inherits Image {
+    in property <color> tint: Theme.text;
+    colorize: tint;
+    width: 20px;
+    height: 20px;
+    image-fit: contain;
+}
+
+export component Toggle inherits Rectangle {
+    in-out property <bool> checked;
+    in property <bool> enabled: true;
+    callback toggled(bool);
+    width: 46px;
+    height: 28px;
+    border-radius: 14px;
+    background: checked ? Theme.accent : Theme.track;
+    opacity: enabled ? 1 : 0.45;
+    animate background { duration: 160ms; }
+    Rectangle {
+        width: 22px;
+        height: 22px;
+        y: 3px;
+        x: root.checked ? root.width - self.width - 3px : 3px;
+        border-radius: 11px;
+        background: white;
+        drop-shadow-blur: 3px;
+        drop-shadow-color: #00000033;
+        animate x { duration: 160ms; easing: ease-out; }
+    }
+    TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => {
+            root.checked = !root.checked;
+            root.toggled(root.checked);
+        }
+    }
+}
+
+export component Button inherits Rectangle {
+    in property <string> text;
+    in property <image> icon;
+    in property <bool> has-icon: false;
+    in property <bool> primary: true;
+    in property <bool> danger: false;
+    in property <bool> enabled: true;
+    in property <length> font-size: 14px;
+    callback clicked;
+    height: 44px;
+    min-width: row.preferred-width + 32px;
+    border-radius: 12px;
+    background: !root.enabled ? Theme.line
+        : root.danger ? (ta.has-hover ? #B91C1C : Theme.danger)
+        : root.primary ? (ta.pressed ? #3730A3 : ta.has-hover ? Theme.accent-hover : Theme.accent)
+        : (ta.has-hover ? Theme.hover : Theme.card2);
+    border-width: root.primary || root.danger ? 0 : 1px;
+    border-color: Theme.line;
+    animate background { duration: 120ms; }
+    row := HorizontalLayout {
+        alignment: center;
+        spacing: 8px;
+        padding-left: 16px;
+        padding-right: 16px;
+        if root.has-icon: Icon {
+            y: (parent.height - self.height) / 2;
+            source: root.icon;
+            width: 18px;
+            height: 18px;
+            tint: (root.primary || root.danger) && root.enabled ? white : Theme.text;
+        }
+        Text {
+            text: root.text;
+            vertical-alignment: center;
+            font-size: root.font-size;
+            font-weight: 600;
+            color: (root.primary || root.danger) && root.enabled ? white : (root.enabled ? Theme.text : Theme.sub);
+        }
+    }
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component LinkText inherits Text {
+    callback clicked;
+    color: ta.has-hover ? Theme.accent-hover : Theme.accent;
+    font-weight: 600;
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component Card inherits Rectangle {
+    background: Theme.card;
+    border-radius: 16px;
+    border-width: 1px;
+    border-color: Theme.line;
+}
+
+// App icon: real icon if we have one, otherwise a coloured letter tile.
+export component AppIcon inherits Rectangle {
+    in property <image> icon;
+    in property <bool> has-icon;
+    in property <string> letter;
+    in property <color> tint: Theme.accent;
+    in property <length> size: 40px;
+    width: size;
+    height: size;
+    border-radius: size * 0.26;
+    background: has-icon ? transparent : tint;
+    if root.has-icon: Image {
+        source: root.icon;
+        width: root.size;
+        height: root.size;
+        image-fit: contain;
+    }
+    if !root.has-icon: Text {
+        text: root.letter;
+        color: white;
+        font-size: root.size * 0.45;
+        font-weight: 700;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        width: root.size;
+        height: root.size;
+    }
+}
+
+// A settings row: title, optional subtitle, and something on the right.
+export component Row inherits Rectangle {
+    in property <string> title;
+    in property <string> subtitle;
+    in property <image> icon;
+    in property <bool> has-icon: false;
+    in property <color> icon-tint: Theme.accent;
+    min-height: subtitle == "" ? 52px : 64px;
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        spacing: 12px;
+        if root.has-icon: Rectangle {
+            width: 34px;
+            height: 34px;
+            y: (parent.height - self.height) / 2;
+            border-radius: 10px;
+            background: root.icon-tint.with-alpha(0.14);
+            Icon {
+                source: root.icon;
+                tint: root.icon-tint;
+                width: 18px;
+                height: 18px;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            horizontal-stretch: 1;
+            Text {
+                text: root.title;
+                color: Theme.text;
+                font-size: 14px;
+                font-weight: 600;
+                wrap: word-wrap;
+            }
+            if root.subtitle != "": Text {
+                text: root.subtitle;
+                color: Theme.sub;
+                font-size: 12px;
+                wrap: word-wrap;
+            }
+        }
+        @children
+    }
+}
+
+export component Divider inherits Rectangle {
+    height: 1px;
+    background: Theme.line;
+}
+
+export component SectionTitle inherits Text {
+    color: Theme.sub;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.6px;
+}
+
+// Small segmented chooser, e.g. "Never | 1 | 5 | 15 min".
+export component Segmented inherits Rectangle {
+    in property <[string]> options;
+    in-out property <int> selected;
+    callback changed(int);
+    height: 34px;
+    border-radius: 10px;
+    background: Theme.card2;
+    HorizontalLayout {
+        padding: 3px;
+        spacing: 2px;
+        for opt[i] in root.options: Rectangle {
+            border-radius: 8px;
+            background: i == root.selected ? Theme.card : transparent;
+            drop-shadow-blur: i == root.selected ? 3px : 0px;
+            drop-shadow-color: #0000001f;
+            min-width: t.preferred-width + 16px;
+            t := Text {
+                text: opt;
+                color: i == root.selected ? Theme.text : Theme.sub;
+                font-size: 12px;
+                font-weight: 600;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+            TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                    root.selected = i;
+                    root.changed(i);
+                }
+            }
+        }
+    }
+}
+
+export component Chip inherits Rectangle {
+    in property <string> text;
+    in property <image> icon;
+    in property <bool> active;
+    callback clicked;
+    height: 34px;
+    min-width: row.preferred-width;
+    border-radius: 17px;
+    background: active ? Theme.accent : (ta.has-hover ? Theme.hover : Theme.card);
+    border-width: active ? 0 : 1px;
+    border-color: Theme.line;
+    animate background { duration: 120ms; }
+    row := HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 14px;
+        spacing: 6px;
+        Icon {
+            y: (parent.height - self.height) / 2;
+            source: root.icon;
+            width: 16px;
+            height: 16px;
+            tint: root.active ? white : Theme.sub;
+        }
+        Text {
+            text: root.text;
+            vertical-alignment: center;
+            font-size: 13px;
+            font-weight: 600;
+            color: root.active ? white : Theme.text;
+        }
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}

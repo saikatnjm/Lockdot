@@ -2822,6 +2822,8 @@ dependencies = [
 name = "lockdot"
 version = "0.1.0"
 dependencies = [
+ "chrono",
+ "dirs",
  "lockdot-core",
  "slint",
  "slint-build",
@@ -2866,6 +2868,11 @@ dependencies = [
 [[package]]
 name = "lockdot-helper"
 version = "0.1.0"
+dependencies = [
+ "libc",
+ "lockdot-core",
+ "serde_json",
+]
 
 [[package]]
 name = "log"

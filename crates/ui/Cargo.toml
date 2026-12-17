@@ -12,6 +12,8 @@ name = "lockdot"
 path = "src/main.rs"
 
 [dependencies]
+chrono = "0.4.46"
+dirs = "7.0.0"
 lockdot-core = { version = "0.1.0", path = "../core" }
 slint = "1.19.1"
 

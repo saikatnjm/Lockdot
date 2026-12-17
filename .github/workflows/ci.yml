@@ -34,3 +34,7 @@ jobs:
 
       - name: Test
         run: cargo test --workspace
+
+      - name: End-to-end engine test (headless)
+        if: runner.os == 'Linux'
+        run: python3 tests/e2e_linux.py target/debug/lockdotd

@@ -1,7 +1,7 @@
 //! Linux: read `.desktop` launchers (system, user, Flatpak, Snap) and work
 //! out how each app's processes can be recognised.
 
-use super::{DiscoveredApp, Matcher, NEVER_LOCK, file_name, which};
+use super::{DiscoveredApp, Matcher, file_name, is_never_lock, which};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
@@ -185,17 +185,17 @@ fn build_matcher(stem: &str, exec: &str, flatpak: Option<&str>, try_exec: Option
             let real_s = real.to_string_lossy().to_string();
             let real_base = file_name(&real_s);
             let is_script = std::fs::read(&real).map(|b| b.starts_with(b"#!")).unwrap_or(false);
-            if !is_script && !NEVER_LOCK.contains(&real_base.as_str()) && real_base != "snap" {
+            if !is_script && !is_never_lock(&real_base) && real_base != "snap" {
                 m.exe_paths.push(real_s);
             }
             // For scripts and symlinks, the running program usually keeps the launcher's name.
-            if !NEVER_LOCK.contains(&base.as_str()) && base != "snap" {
+            if !is_never_lock(&base) && base != "snap" {
                 m.exe_names.push(base.clone());
             }
-            if real_base != base && !is_script && !NEVER_LOCK.contains(&real_base.as_str()) && real_base != "snap" {
+            if real_base != base && !is_script && !is_never_lock(&real_base) && real_base != "snap" {
                 m.exe_names.push(real_base);
             }
-        } else if !NEVER_LOCK.contains(&base.as_str()) {
+        } else if !is_never_lock(&base) {
             m.exe_names.push(base);
         }
     }
