@@ -1,14 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
-  <defs>
-    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#E6FF7A"/>
-      <stop offset="1" stop-color="#7EE0A5"/>
-    </linearGradient>
-  </defs>
-  <rect width="256" height="256" rx="56" fill="url(#g)"/>
-  <g fill="#0B0D06">
-    <circle cx="68" cy="68" r="14"/><circle cx="128" cy="68" r="14"/><circle cx="188" cy="68" r="14"/>
-    <circle cx="68" cy="128" r="14"/><circle cx="128" cy="128" r="14"/><circle cx="188" cy="128" r="14"/>
-    <circle cx="68" cy="188" r="14"/><circle cx="128" cy="188" r="14"/><circle cx="188" cy="188" r="14"/>
-  </g>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#E6FF7A"/><stop offset="1" stop-color="#7EE0A5"/></linearGradient></defs><rect width="256" height="256" rx="56" fill="url(#g)"/><g fill="#0B0D06"><circle cx="68" cy="68" r="14"/><circle cx="128" cy="68" r="14"/><circle cx="188" cy="68" r="14"/><circle cx="68" cy="128" r="14"/><circle cx="188" cy="128" r="14"/><circle cx="68" cy="188" r="14"/><circle cx="128" cy="188" r="14"/><circle cx="188" cy="188" r="14"/><circle cx="128" cy="118" r="20"/><path d="M116 126 L108 162 H148 L140 126 Z"/></g></svg>

@@ -68,17 +68,26 @@ type St = Rc<RefCell<State>>;
 
 pub fn run(after: After) -> Result<(), slint::PlatformError> {
     // Already open? Bring that window forward instead of opening another.
-    if crate::single::forward_to_running() {
+    let action = match after {
+        After::Quit => "quit",
+        After::Profile => "profile",
+        _ => "",
+    };
+    if crate::single::forward_to_running(action) {
         return Ok(());
     }
     let ui = MainWindow::new()?;
     {
         let weak = ui.as_weak();
-        crate::single::listen(move || {
+        crate::single::listen(move |action| {
             let weak = weak.clone();
             let _ = slint::invoke_from_event_loop(move || {
                 if let Some(ui) = weak.upgrade() {
                     bring_to_front(&ui);
+                    // A tray action (Quit, Leave Guest) asked while this window was open.
+                    if !action.is_empty() {
+                        ui.global::<Ui>().invoke_remote_action(action.into());
+                    }
                 }
             });
         });
@@ -1268,6 +1277,26 @@ fn wire(ui: &MainWindow, st: &St) {
             return;
         }
         do_pause(&ui, st, minutes as u32);
+    });
+    cb!(on_remote_action, |ui, st, action: slint::SharedString| {
+        let after = match action.as_str() {
+            "quit" => After::Quit,
+            "profile" => After::Profile,
+            _ => return,
+        };
+        if !st.borrow().cfg.is_set_up() {
+            return;
+        }
+        if after == After::Profile {
+            let s = &mut *st.borrow_mut();
+            s.pending_profile = s.cfg.profiles.iter().find(|p| !p.lock_everything).map(|p| p.name.clone());
+        }
+        if st.borrow().session_secret.is_some() {
+            st.borrow_mut().after = after;
+            gate_passed(&ui, st);
+        } else {
+            open_gate(&ui, st, after);
+        }
     });
     cb!(on_start_engine, |ui, st| {
         if !st.borrow().cfg.is_set_up() {

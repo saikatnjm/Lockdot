@@ -136,6 +136,8 @@ export global Ui {
     callback detail-save();
     callback set-profile(string);
     callback lock-all();
+    // From a second launch (tray menu): "quit" or "profile".
+    callback remote-action(string);
     // Bumped after a wrong PIN in the settings gate, to shake the entry.
     in-out property <int> entry-shakes;
     // Briefly true after locking, to bounce the shield on the status card.

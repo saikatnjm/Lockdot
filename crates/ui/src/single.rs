@@ -15,15 +15,16 @@ fn port_file() -> std::path::PathBuf {
     lockdot_core::paths::data_dir().join("ui.port")
 }
 
-/// Ask an already open settings window to show itself. True if one answered.
-pub fn forward_to_running() -> bool {
+/// Ask an already open settings window to show itself and do `action`
+/// ("" just shows it; "quit" or "profile" come from the tray). True if one answered.
+pub fn forward_to_running(action: &str) -> bool {
     let Some(port) = std::fs::read_to_string(port_file()).ok().and_then(|s| s.trim().parse::<u16>().ok()) else {
         return false;
     };
     let addr = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
     let Ok(mut s) = TcpStream::connect_timeout(&addr, Duration::from_millis(300)) else { return false };
     let _ = s.set_read_timeout(Some(Duration::from_secs(2)));
-    if writeln!(s, "{HELLO}").is_err() {
+    if writeln!(s, "{HELLO} {action}").is_err() {
         return false;
     }
     let mut line = String::new();
@@ -31,9 +32,9 @@ pub fn forward_to_running() -> bool {
     BufReader::new(s).read_line(&mut line).is_ok() && line.trim() == REPLY
 }
 
-/// Start answering later launches. `show` runs on a worker thread and must hop
-/// to the UI thread itself.
-pub fn listen(show: impl Fn() + Send + 'static) {
+/// Start answering later launches. `show` gets the asked action; it runs on a
+/// worker thread and must hop to the UI thread itself.
+pub fn listen(show: impl Fn(String) + Send + 'static) {
     let Ok(listener) = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)) else { return };
     let Ok(addr) = listener.local_addr() else { return };
     let dir = lockdot_core::paths::data_dir();
@@ -46,9 +47,10 @@ pub fn listen(show: impl Fn() + Send + 'static) {
             let _ = conn.set_read_timeout(Some(Duration::from_secs(2)));
             let mut line = String::new();
             let mut reader = BufReader::new(&conn);
-            if reader.read_line(&mut line).is_ok() && line.trim() == HELLO {
+            let line = if reader.read_line(&mut line).is_ok() { line.trim().to_string() } else { continue };
+            if let Some(action) = line.strip_prefix(HELLO).filter(|r| r.is_empty() || r.starts_with(' ')) {
                 let _ = (&conn).write_all(format!("{REPLY}\n").as_bytes());
-                show();
+                show(action.trim().to_string());
             }
         }
     });

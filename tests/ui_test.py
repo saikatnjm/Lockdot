@@ -104,6 +104,19 @@ class Sandbox:
                 except subprocess.TimeoutExpired:
                     p.kill()
         subprocess.run(["pkill", "-f", self.tmp], stderr=subprocess.DEVNULL)
+        # Engines the app itself started (setup, restarts) don't carry the path
+        # on their command line: find them by their environment.
+        for pid in os.listdir("/proc"):
+            if pid.isdigit():
+                try:
+                    env = open(f"/proc/{pid}/environ", "rb").read()
+                except OSError:
+                    continue
+                if f"LOCKDOT_DATA_DIR={self.tmp}".encode() in env:
+                    try:
+                        os.kill(int(pid), 15)
+                    except OSError:
+                        pass
         shutil.rmtree(self.tmp, ignore_errors=True)
 
 results = []
@@ -479,6 +492,29 @@ def scenario_single_window():
     finally:
         sb.close()
 
+def scenario_tray_quit_with_window_open():
+    sb = Sandbox("tray-quit")
+    sb.configure()
+    sb.start_engine()
+    try:
+        env = dict(sb.env, LOCKDOT_SCRIPT=sb.script("first.txt",
+            "expect Lockdot is locked\ntype 2468\nwait 1200\nexpect Apps\nwait 6000\n"))
+        first = subprocess.Popen([UI], env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+        port = os.path.join(sb.env["LOCKDOT_DATA_DIR"], "ui.port")
+        for _ in range(50):
+            if os.path.exists(port):
+                break
+            time.sleep(0.1)
+        time.sleep(3.0)
+        # What the tray's "Quit Lockdot…" runs.
+        r = subprocess.run([UI, "quit"], env=dict(sb.env, LOCKDOT_SCRIPT=sb.script("q.txt", "wait 2000\n")),
+                           capture_output=True, text=True, timeout=30)
+        out, _ = first.communicate(timeout=30)
+        check("tray Quit with the window open stops the engine", r.returncode == 0 and first.returncode == 0 and sb.status() is None,
+              f"second={r.returncode} first={first.returncode} engine={sb.status()}\n{out[-400:]}")
+    finally:
+        sb.close()
+
 def main():
     tmp = tempfile.mkdtemp(prefix="lockdot-ui-fake-")
     fake = build_fake_app(tmp)
@@ -492,6 +528,7 @@ def main():
     scenario_decoy(fake)
     scenario_updates()
     scenario_single_window()
+    scenario_tray_quit_with_window_open()
     shutil.rmtree(tmp, ignore_errors=True)
     failed = [n for n, ok in results if not ok]
     print(f"\n{len(results) - len(failed)}/{len(results)} passed. Screenshots: {SHOTS}")

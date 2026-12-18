@@ -12,6 +12,13 @@ All notable changes are listed here. The format follows
 - Placeholder rows show while your apps are found, instead of blank text.
 - Tabs fade in when you switch.
 
+### Changed
+- New icon: the dot grid now has a keyhole in the middle, everywhere (app, top bar, desktop, macOS, website).
+
+### Fixed
+- With the Lockdot window open, the tray's Quit and Leave Guest did nothing but show the window. They now work.
+- Test runs no longer leave background engines behind.
+
 ## [0.3.0] - 2026-12-18
 
 ### Added

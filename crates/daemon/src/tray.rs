@@ -17,7 +17,7 @@ pub struct LockTray {
     pub state: TrayState,
 }
 
-/// A 32x32 ARGB icon: 3x3 dots in a rounded tile (the Lockdot mark).
+/// A 32x32 ARGB icon: 3x3 dots with a keyhole in the middle (the Lockdot mark).
 fn icon(active: bool) -> ksni::Icon {
     let (w, h) = (32i32, 32i32);
     let mut data = vec![0u8; (w * h * 4) as usize];
@@ -35,12 +35,22 @@ fn icon(active: bool) -> ksni::Icon {
             let mut px = [0xFF, tile[0], tile[1], tile[2]];
             for gy in 0..3 {
                 for gx in 0..3 {
+                    if gx == 1 && gy == 1 {
+                        continue; // the keyhole sits here
+                    }
                     let (ox, oy) = (9 + gx * 7, 9 + gy * 7);
                     let (ddx, ddy) = ((x - ox) as f32, (y - oy) as f32);
                     if ddx * ddx + ddy * ddy <= 5.0 {
                         px = [0xFF, dot[0], dot[1], dot[2]];
                     }
                 }
+            }
+            // Keyhole in the middle: round head, flared stem.
+            let (fx, fy) = (x as f32 + 0.5, y as f32 + 0.5);
+            let head = (fx - 16.0).powi(2) + (fy - 15.0).powi(2) <= 2.6 * 2.6;
+            let stem = (15.0..20.5).contains(&fy) && (fx - 16.0).abs() <= 1.1 + (fy - 15.0) * 0.22;
+            if head || stem {
+                px = [0xFF, dot[0], dot[1], dot[2]];
             }
             data[i..i + 4].copy_from_slice(&px);
         }
