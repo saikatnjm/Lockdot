@@ -6,6 +6,8 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-18
+
 ### Added
 - Check for updates in About: see what's new, then update only if you want to. Go back to any earlier version from All versions. Downloads are checked against GitHub's SHA-256 before anything changes.
 - The app list is split into Locked and Not locked sections, each with Lock all / Unlock all (only the apps shown when you search).
@@ -62,6 +64,7 @@ fingerprint unlock; relock rules; schedules; profiles; intruder photo;
 wrong-try lockout; recovery code; activity log; lock-all shortcut; optional
 Linux root helper.
 
-[Unreleased]: https://github.com/saikatnjm/Lockdot/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/saikatnjm/Lockdot/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/saikatnjm/Lockdot/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/saikatnjm/Lockdot/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/saikatnjm/Lockdot/releases/tag/v0.1.0
