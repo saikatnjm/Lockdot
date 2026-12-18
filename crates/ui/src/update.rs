@@ -184,7 +184,26 @@ fn install_from(url: &str, digest: &str, version: &str, work: &Path, dir: &Path)
         }
         std::fs::rename(&tmp, &to).map_err(|e| format!("Couldn't replace {name}: {e}"))?;
     }
+    refresh_icon(&src.join("lockdot.svg"));
     Ok(())
+}
+
+/// Bring the app icon up to date too (a new logo would otherwise never reach
+/// the dock), then tell the desktop to reload it. Best effort: an icon that
+/// can't be written doesn't fail the update.
+fn refresh_icon(new_icon: &Path) {
+    let Some(home) = std::env::var_os("HOME") else { return };
+    let theme = PathBuf::from(home).join(".local/share/icons/hicolor");
+    let target = theme.join("scalable/apps/lockdot.svg");
+    if !new_icon.exists() || !target.exists() {
+        return;
+    }
+    let tmp = target.with_extension("svg.new");
+    if std::fs::copy(new_icon, &tmp).is_err() || std::fs::rename(&tmp, &target).is_err() {
+        let _ = std::fs::remove_file(&tmp);
+        return;
+    }
+    let _ = quiet(Command::new("gtk-update-icon-cache").arg("-q").arg("-f").arg("-t").arg(&theme)).status();
 }
 
 /// Markdown release notes to short plain text for the app.

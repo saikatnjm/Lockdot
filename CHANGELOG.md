@@ -8,6 +8,7 @@ All notable changes are listed here. The format follows
 
 ### Fixed
 - Opening Lockdot, or turning a lock on, starts protection again if it had been quit, so the top-bar icon comes back and new locks take effect at once.
+- Updating from inside the app now also updates the app icon, so a new logo reaches the dock.
 
 ## [0.3.1] - 2026-12-18
 
