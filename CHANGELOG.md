@@ -6,6 +6,8 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-18
+
 ### Added
 - A wrong PIN, pattern or password shakes the entry, like a phone.
 - The shield on the status card gives a small bounce when you lock something.
@@ -81,7 +83,8 @@ fingerprint unlock; relock rules; schedules; profiles; intruder photo;
 wrong-try lockout; recovery code; activity log; lock-all shortcut; optional
 Linux root helper.
 
-[Unreleased]: https://github.com/saikatnjm/Lockdot/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/saikatnjm/Lockdot/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/saikatnjm/Lockdot/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/saikatnjm/Lockdot/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/saikatnjm/Lockdot/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/saikatnjm/Lockdot/releases/tag/v0.1.0
