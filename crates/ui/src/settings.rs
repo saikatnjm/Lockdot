@@ -141,6 +141,11 @@ pub fn run(after: After) -> Result<(), slint::PlatformError> {
     } else {
         g.set_page(2);
     }
+    // Opening Lockdot means you want protection: bring the engine (and its
+    // top-bar icon) back if it was quit. Not when this window was opened to quit.
+    if setup_done && after != After::Quit {
+        system::start_engine();
+    }
 
     load_apps(&ui, &st);
     wire(&ui, &st);
@@ -1064,6 +1069,9 @@ fn wire(ui: &MainWindow, st: &St) {
             save(&ui, st);
             let profile = st.borrow().cfg.active_profile.clone();
             audit::log(if on { "lock-on" } else { "lock-off" }, Some(&name), Some(&profile));
+            if on {
+                system::start_engine();
+            }
             // Update the row in place so its lock animation plays, then move
             // it to its new group a moment later.
             let apps = ui.global::<Ui>().get_apps();
@@ -1178,6 +1186,9 @@ fn wire(ui: &MainWindow, st: &St) {
         }
         save(&ui, st);
         let profile = st.borrow().cfg.active_profile.clone();
+        if on {
+            system::start_engine();
+        }
         audit::log(if on { "lock-on" } else { "lock-off" }, None, Some(&format!("{} at once · {profile}", if n == 1 { "1 app".to_string() } else { format!("{n} apps") })));
         rebuild_apps(&ui, st);
         refresh_status(&ui, st);

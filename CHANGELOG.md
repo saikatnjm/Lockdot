@@ -6,6 +6,9 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- Opening Lockdot, or turning a lock on, starts protection again if it had been quit, so the top-bar icon comes back and new locks take effect at once.
+
 ## [0.3.1] - 2026-12-18
 
 ### Added
