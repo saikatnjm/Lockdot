@@ -141,7 +141,112 @@ page("guest-mode-shared-computer", "Guest Mode for a Shared Computer: Lock Every
      COMMON_FAQ, crumb="Guides", keywords=["guest mode laptop", "lock apps for kids pc", "shared computer privacy"])
 
 # ---------------------------------------------------------------- install / update / uninstall
-REL = "https://github.com/saikatnjm/Lockdot/releases"
+REPO = "https://github.com/saikatnjm/Lockdot"
+REL = f"{REPO}/releases"
+page("guide", "How Lockdot works: every feature explained | Lockdot",
+     "A plain guide to every Lockdot feature: locking apps, profiles, unlock methods, lock-again rules, schedules, decoy screen, intruder photo, pause, strict mode and updates.",
+     "How Lockdot works.", "Every feature in one place, in plain words. You don't need all of them: tick a few apps and Lockdot works.",
+     [("The basics|basics", "<p>Lockdot runs quietly in the background. When you open an app you locked, Lockdot freezes it and asks for your PIN, pattern or password. "
+       "Get it right and the app carries on. Close the lock screen and the app stays frozen, or closes if it had only just started.</p>"
+       + steps("Open Lockdot and go to <b>Apps</b>.", "Switch on the apps you want to lock. They move to the <b>Locked</b> list.",
+               "That's it. Open one of them to see the lock screen.")),
+      ("Locking apps|apps", bullets(
+          "<b>Switch</b> next to an app: lock or unlock that one app.",
+          "<b>Lock all / Unlock all</b> next to a list heading: flip every app in that list at once. If you typed in the search box, only the apps you see are changed.",
+          "<b>Search apps</b>: find an app quickly by name.",
+          "Tap an app's name to open its own settings (below).")),
+      ("Profiles: Personal, Work, Guest|profiles", "<p>A profile is a list of locked apps. Only one profile is on at a time; tap a chip at the top of <b>Apps</b> to switch.</p>" + bullets(
+          "<b>Personal</b>: your everyday list, for example chats, photos and your browser.",
+          "<b>Work</b>: a different list for work hours, for example lock personal chats while keeping work apps open.",
+          "<b>Guest</b>: for when you hand your computer to someone. It locks every app you locked in any profile, all at once. "
+          "Going into Guest needs no PIN, so it's quick. Leaving Guest needs your PIN, so the other person can't.")),
+      ("One app's settings|app-settings", bullets(
+          "<b>Only lock at certain times</b>: for example lock games from 20:00 to 07:00. Outside those hours the app opens freely.",
+          "<b>Lock again after unlocking</b>: how long this app stays open after you unlock it. <b>Default</b> uses the general setting in Security.",
+          "<b>Own unlock method</b>: give this app its own PIN, pattern or password. Your main one still works for it too.")),
+      ("Unlock methods|unlock", bullets(
+          "<b>Unlock method</b>: PIN, pattern or password. You can change it any time in <b>Security</b>; it asks for the current one first.",
+          "<b>Fingerprint</b>: if your computer has a fingerprint reader set up, you can unlock with your finger instead.",
+          "<b>Recovery code</b>: a long code you saved during setup. Forgot your PIN? Use the code on any lock screen to set a new one. "
+          "<b>New code</b> makes a fresh code and the old one stops working.")),
+      ("Lock again|lock-again", "<p>After you unlock an app, when should it lock again?</p>" + bullets(
+          "<b>When the app is closed</b>: the next time you open it, it asks again.",
+          "<b>When the screen locks or sleeps</b>: everything you unlocked locks again.",
+          "<b>Lock again after unlocking</b>: a timer: never, 1 minute, 5, 15 or an hour.",
+          "<b>Close the app instead of freezing it</b>: when an open app is locked again, close it rather than freeze it.",
+          "<b>Lock again</b> on the green card (or Ctrl+Alt+K, or <code>lockdot lock-all</code>): lock every app you unlocked, right now. "
+          "The button only shows while a locked app is open and unlocked.")),
+      ("Protection|protection", bullets(
+          "<b>Ask for PIN to open Lockdot</b>: nobody can open Lockdot's settings, pause or quit it without your PIN.",
+          "<b>Wrong tries before a waiting time</b>: after 3, 5 or 10 wrong tries, the lock screen makes you wait. Each time it happens again, the wait doubles.",
+          "<b>Intruder photo</b>: when that happens, Lockdot takes a webcam photo. Photos stay on this computer and show up in <b>Activity</b>.",
+          "<b>Decoy screen</b>: a locked app first looks frozen, as if it crashed, with no sign of a lock. Press and hold the title to get the real lock screen.",
+          "<b>Start when I log in</b>: protection turns on by itself every time you log in.",
+          "<b>Pause protection</b>: everything unlocks for 15 minutes or an hour, then locks again by itself. <b>Resume</b> ends it early.",
+          "<b>Strict mode</b> (Linux, optional): blocks locked apps before they even start, instead of freezing them a moment later. "
+          "Turn it on once with <code>sudo lockdot-helper install</code>.")),
+      ("The top-bar icon|tray", "<p>While protection is on, Lockdot shows a small icon in the top bar (on GNOME this needs the AppIndicator extension). "
+       "Its menu opens Lockdot, locks your unlocked apps again (<b>Lock again now</b>), shows waiting lock screens, turns <b>Guest mode</b> on or off, or quits. "
+       "Closing the Lockdot window does not stop protection; only <b>Quit Lockdot…</b> does, and it asks for your PIN.</p>"),
+      ("Activity|activity", "<p>A list of what happened: apps unlocked, wrong tries, waiting times, intruder photos, profile changes, and if Lockdot was stopped. "
+       "It never leaves your computer.</p>"),
+      ("Updates|updates", "<p>In <b>About</b>, <b>Check now</b> looks for a new version and shows what's new. Nothing changes until you tap <b>Update now</b>. "
+       f'<b>All versions</b> lets you go back to an earlier one. Full steps are on the <a href="install.html">install and update page</a>.</p>')],
+     [("Do I need to use all of this?", "No. Lock a few apps and you're done. Everything else is optional."),
+      ("What's the difference between Lock all and Lock again?", "Lock all switches every app in a list to locked, for good. Lock again only re-locks apps you unlocked a moment ago; your list doesn't change."),
+      ("Does closing the window turn Lockdot off?", "No. Protection keeps running in the background. Only Quit Lockdot, with your PIN, stops it.")],
+     keywords=["lockdot guide", "how to use lockdot", "app lock help"])
+
+page("under-the-hood", "Under the hood: how Lockdot protects your apps | Lockdot",
+     "Technical details of Lockdot: Argon2id PIN hashing, process freezing with SIGSTOP and NtSuspendProcess, fanotify strict mode, local-only IPC, lockout back-off, tamper detection and verified updates.",
+     "Under the hood.", "How Lockdot actually protects your apps, for people who want the details. All of it is open source: every claim here can be checked in the code.",
+     [("The pieces|pieces", bullets(
+          "<b>lockdotd</b>: the engine. A small background process, written in Rust, that runs as you (not as root). It watches for locked apps, freezes them and opens the lock screen.",
+          "<b>lockdot</b>: the window you see (settings and lock screen), built with the Slint toolkit. It never decides who gets in; it only asks the engine.",
+          "<b>lockdot-helper</b> (Linux, optional): a tiny root service for <b>strict mode</b>. Off unless you install it.",
+          "No server, no account, no telemetry. The only network request Lockdot ever makes is <b>Check now</b> in About, to GitHub.")),
+      ("Your PIN is never stored|secret", "<p>Lockdot does not encrypt or save your PIN, pattern or password. It stores a one-way <b>Argon2id</b> hash "
+       "(the winner of the Password Hashing Competition, recommended by OWASP) with a random 16-byte salt from the operating system's secure random source.</p>" + bullets(
+          "Parameters: 19 MiB of memory, 2 passes, 1 lane (OWASP's minimum recommendation for Argon2id). Each guess costs real memory and time, which makes guessing in bulk slow and expensive.",
+          "The hash is stored in PHC string format in <code>config.toml</code>. Checking a guess means hashing it again and comparing; the PIN itself is never written anywhere.",
+          "The recovery code and each app's own PIN are hashed the same way.",
+          "A PIN is short by nature, so the real defence against guessing is the back-off below, plus file permissions that keep other users out.")),
+      ("How an app gets locked|freeze", "<p>The engine keeps a list of running processes and matches them against your locked apps by the real program file (path and name, after following links), by the Linux control group for Flatpak and Snap apps, and by the app bundle on macOS.</p>" + bullets(
+          "<b>Detection</b>: when something is locked, the engine checks for new processes every 120 ms (once a second when nothing is locked). The first check is just the newest process ID, so an idle check costs almost nothing.",
+          "<b>Freezing</b>: a matching process, and the processes it starts, are paused at once. Linux and macOS: <code>SIGSTOP</code>, later <code>SIGCONT</code>. Windows: <code>NtSuspendProcess</code> / <code>NtResumeProcess</code>. A frozen app can't draw, read files or send anything until you unlock it.",
+          "<b>The lock screen</b> is a separate window that sends your entry to the engine. Right: the app resumes. Cancel: it stays frozen, or is closed if it had only just started.",
+          "<b>Lock again</b>: on app exit, on screen lock or sleep (from the desktop's session signals), after a timer, or now from the tray, the button or <code>lockdot lock-all</code>.")),
+      ("Strict mode: block before start|strict", "<p>Without the helper, an app may get a moment of CPU time before it is frozen. With strict mode on (Linux), "
+       "<code>lockdot-helper</code> uses the kernel's <b>fanotify</b> with <code>FAN_OPEN_EXEC_PERM</code>: the kernel pauses every start of a locked program "
+       "<i>before</i> it runs and waits for the helper's answer. The helper asks your engine to unlock, then lets the start go ahead or refuses it.</p>"
+       "<p>The helper runs as a systemd service and only does this one job. Install it with <code>sudo lockdot-helper install</code>, remove it with <code>sudo lockdot-helper uninstall</code>.</p>"),
+      ("Talking to the engine|ipc", bullets(
+          "The window and the engine talk over a local socket only: a Unix socket in your runtime folder with mode <code>0600</code> (Linux, macOS), a named pipe on Windows. Nothing listens on the network.",
+          "Messages are JSON lines. Anything that weakens protection (pause, quit, changing the PIN, leaving Guest) must carry your secret, which the engine checks against the hash.",
+          "Settings live in <code>config.toml</code> (mode <code>0600</code>), in folders with mode <code>0700</code>, so other user accounts can't read or change them.")),
+      ("Guessing is slowed down|lockout", bullets(
+          "After 3, 5 or 10 wrong tries (your choice), the lock screen makes you wait 30 seconds.",
+          "Each further lockout doubles the wait, up to 15 minutes. The engine enforces this, not the window, so closing and reopening the lock screen doesn't reset it.",
+          "Optional <b>intruder photo</b>: one webcam frame at a lockout, saved only in Lockdot's local data folder.")),
+      ("If someone stops Lockdot|tamper", "<p>Lockdot is a privacy lock, not a security boundary against the computer's owner: anyone with admin rights, or who can run commands as you, can end any process. "
+       "What Lockdot does is make that visible.</p>" + bullets(
+          "While running, the engine keeps a marker file with a timestamp. A normal stop removes it; a force-kill or crash leaves it behind.",
+          "If the engine starts and finds a marker newer than the last boot, it was killed. You see <b>Protection was stopped</b> in Activity and a warning in the window.",
+          "Quitting from the tray or the window always asks for your PIN.")),
+      ("Updates are checked|updates", bullets(
+          "<b>Check now</b> asks GitHub's releases API what's new. Nothing downloads until you tap <b>Update now</b>.",
+          "On a Linux user install, the archive is checked against the SHA-256 digest GitHub publishes for it, and the new program must report the expected version, before anything is replaced. Files are swapped by atomic rename.",
+          "Other installs open the release page and you update by hand. You can always go back to an older version.")),
+      ("Why Rust|rust", "<p>The engine, helper and window are written in Rust, which rules out whole classes of memory bugs (buffer overflows, use-after-free) "
+       "that often turn into security holes in C and C++ programs. The engine is about 2.4 MB, so it stays light in the background.</p>"),
+      ("Check it yourself|source", f'<p>Everything above is in the <a href="{REPO}">source code</a> under GPL-3.0: hashing in <code>crates/core/src/secret.rs</code>, '
+       "freezing in <code>crates/daemon/src/os/</code>, strict mode in <code>crates/helper/</code>. Found a problem? "
+       f'<a href="{REPO}/issues">Open an issue</a>.</p>')],
+     [("Is Lockdot encryption?", "No. Lockdot locks access to apps; it doesn't encrypt their files. For files at rest, use full-disk encryption (BitLocker, FileVault, LUKS) alongside Lockdot."),
+      ("Can someone just kill Lockdot?", "Someone with admin rights, or who can run commands as you, can. Lockdot can't stop that, but it records it and warns you the next time it starts."),
+      ("Does Lockdot need root?", "No. Only the optional strict mode helper on Linux runs as root, and only for blocking starts.")],
+     keywords=["lockdot security", "argon2id", "how app lock works", "app locker under the hood"])
+
 page("install", "Install, Update or Uninstall Lockdot (Windows, Mac, Linux) | Lockdot",
      "How to install Lockdot on Windows, macOS and Linux, update it when you choose, go back to an older version, and remove it completely.",
      "Install, update, uninstall.", "Everything in one place. Updates are always your choice: Lockdot never updates itself without asking.",
@@ -458,7 +563,10 @@ def render(p):
     if p["faq"]:
         ld.append({"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [
             {"@type": "Question", "name": q, "acceptedAnswer": {"@type": "Answer", "text": a}} for q, a in p["faq"]]})
-    secs = "".join(f"<section><h2>{e(h)}</h2>{body}</section>" for h, body in p["sections"])
+    def sec(h, body):
+        h, _, anchor = h.partition("|")
+        return f'<section{f' id="{anchor}"' if anchor else ""}><h2>{e(h)}</h2>{body}</section>'
+    secs = "".join(sec(h, body) for h, body in p["sections"])
     related = [x for x in PAGES if x["slug"] != p["slug"]][:0]
     rel = '<div class="rel">' + "".join(
         f'<a href="{x["slug"]}.html">{e(x["h1"].rstrip("."))}</a>' for x in PAGES if x["slug"] != p["slug"] and x["lang"] == "en") + "</div>"

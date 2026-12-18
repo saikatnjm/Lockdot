@@ -482,6 +482,47 @@ component AboutTab inherits ScrollView {
             horizontal-alignment: center;
             wrap: word-wrap;
         }
+        SectionTitle { text: "HOW LOCKDOT PROTECTS YOU"; }
+        Card {
+            VerticalLayout {
+                Row {
+                    title: "Your PIN is never saved";
+                    subtitle: "Only a one-way scrambled copy (Argon2id) that can't be turned back into your PIN.";
+                    has-icon: true;
+                    icon: @image-url("icons/key.svg");
+                }
+                Divider { }
+                Row {
+                    title: "Locked apps are paused at once";
+                    subtitle: "Nothing in the app runs until you unlock it.";
+                    has-icon: true;
+                    icon: @image-url("icons/lock.svg");
+                }
+                Divider { }
+                Row {
+                    title: "Guessing is slowed down";
+                    subtitle: "After a few wrong tries you have to wait, longer each time.";
+                    has-icon: true;
+                    icon: @image-url("icons/shield.svg");
+                }
+                Divider { }
+                Row {
+                    title: "Everything stays on this computer";
+                    subtitle: "No account, no cloud, no tracking.";
+                    has-icon: true;
+                    icon: @image-url("icons/globe.svg");
+                }
+                Divider { }
+                Row {
+                    tappable: true;
+                    tapped => { Ui.open-url("hood"); }
+                    title: "Under the hood";
+                    subtitle: "The technical details, on the website";
+                    has-icon: true;
+                    icon: @image-url("icons/info.svg");
+                }
+            }
+        }
         SectionTitle { text: "UPDATES"; }
         Card {
             VerticalLayout {
@@ -533,6 +574,15 @@ component AboutTab inherits ScrollView {
         }
         Card {
             VerticalLayout {
+                Row {
+                    tappable: true;
+                    tapped => { Ui.open-url("guide"); }
+                    title: "How Lockdot works";
+                    subtitle: "Every feature explained, on the website";
+                    has-icon: true;
+                    icon: @image-url("icons/info.svg");
+                }
+                Divider { }
                 Row {
                     tappable: true;
                     tapped => { Ui.open-url("site"); }
@@ -715,6 +765,12 @@ export component MainWindow inherits Window {
                 active: p.active;
                 clicked => { Ui.set-profile(p.name); }
             }
+        }
+        if Ui.tab == 0: Text {
+            text: "Each profile has its own list of locked apps. Guest locks all of them at once.";
+            color: Theme.sub;
+            font-size: 12px;
+            wrap: word-wrap;
         }
 
         // Tabs fade in when you switch: jump to clear, then ease back in.

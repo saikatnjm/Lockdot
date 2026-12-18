@@ -864,6 +864,8 @@ fn describe(kind: &str) -> (&'static str, Image, slint::Color) {
         "paused" => ("Protection paused", svg(include_bytes!("../ui/icons/pause.svg")), amber),
         "resumed" => ("Protection resumed", svg(include_bytes!("../ui/icons/shield.svg")), green),
         "profile" => ("Profile changed", svg(include_bytes!("../ui/icons/guest.svg")), accent),
+        "lock-on" => ("Lock turned on", svg(include_bytes!("../ui/icons/lock.svg")), accent),
+        "lock-off" => ("Lock turned off", svg(include_bytes!("../ui/icons/unlock.svg")), grey),
         "started" => ("Protection started", svg(include_bytes!("../ui/icons/shield.svg")), green),
         "stopped" => ("Protection stopped", svg(include_bytes!("../ui/icons/power.svg")), grey),
         "recovered" => ("PIN reset with recovery code", svg(include_bytes!("../ui/icons/key.svg")), amber),
@@ -1057,8 +1059,11 @@ fn wire(ui: &MainWindow, st: &St) {
     cb!(on_search_changed, |ui, st, _t: SharedString| { rebuild_apps(&ui, st); });
     cb!(on_app_toggled, |ui, st, id: SharedString, on: bool| {
         if let Some(rule) = find_rule(st, &id) {
+            let name = rule.name.clone();
             st.borrow_mut().cfg.set_app_locked(rule, on);
             save(&ui, st);
+            let profile = st.borrow().cfg.active_profile.clone();
+            audit::log(if on { "lock-on" } else { "lock-off" }, Some(&name), Some(&profile));
             // Update the row in place so its lock animation plays, then move
             // it to its new group a moment later.
             let apps = ui.global::<Ui>().get_apps();
@@ -1172,6 +1177,8 @@ fn wire(ui: &MainWindow, st: &St) {
             return;
         }
         save(&ui, st);
+        let profile = st.borrow().cfg.active_profile.clone();
+        audit::log(if on { "lock-on" } else { "lock-off" }, None, Some(&format!("{} at once · {profile}", if n == 1 { "1 app".to_string() } else { format!("{n} apps") })));
         rebuild_apps(&ui, st);
         refresh_status(&ui, st);
         let what = if n == 1 { "1 app".to_string() } else { format!("{n} apps") };
@@ -1335,6 +1342,8 @@ fn wire(ui: &MainWindow, st: &St) {
     cb!(on_open_url, |ui, st, which: SharedString| {
         let url = match which.as_str() {
             "site" => lockdot_core::SITE_URL.to_string(),
+            "guide" => format!("{}/guide.html", lockdot_core::SITE_URL.trim_end_matches('/')),
+            "hood" => format!("{}/under-the-hood.html", lockdot_core::SITE_URL.trim_end_matches('/')),
             "repo" => lockdot_core::REPO_URL.to_string(),
             "issues" => format!("{}/issues", lockdot_core::REPO_URL),
             "coffee" => lockdot_core::COFFEE_URL.to_string(),

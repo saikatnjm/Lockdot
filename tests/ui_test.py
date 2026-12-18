@@ -183,12 +183,19 @@ shot 10-activity
 tap About
 wait 300
 shot 11-about
+expect Your PIN is never saved
+tap Under the hood
+wait 200
+expect Opening in your browser
+scroll 230 500 -3000
+wait 300
+shot 12-about-links
+tap How Lockdot works
 tap Website
 wait 200
 expect Opening in your browser
 tap Source code
 tap Report a problem
-scroll 230 500 -3000
 wait 300
 tap Buy me a coffee
 wait 200
@@ -425,6 +432,8 @@ shot 03-unlock-all
         check("app detail: set its own PIN", code == 0, out)
         cfg = open(os.path.join(sb.env["LOCKDOT_CONFIG_DIR"], "config.toml")).read()
         check("own PIN saved in config", "[apps.lock]" in cfg and 'lock_type = "pin"' in cfg.split("[apps.lock]")[-1], cfg[-400:])
+        act = open(os.path.join(sb.env["LOCKDOT_DATA_DIR"], "activity.jsonl")).read()
+        check("Unlock all is written to Activity", '"lock-off"' in act and "1 app at once" in act, act[-300:])
         check("Unlock all cleared the Personal list", 'name = "Personal"\nicon = "home"\nlock_everything = false\napps = []' in cfg, cfg[:600])
     finally:
         sb.close()
@@ -446,6 +455,8 @@ expect Lockdot is locked
 type 2468
 wait 600
 tap About
+wait 300
+scroll 230 500 -600
 wait 300
 tap Check now
 wait 800

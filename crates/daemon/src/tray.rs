@@ -92,7 +92,7 @@ impl ksni::Tray for LockTray {
             }
             .into(),
             StandardItem {
-                label: "Lock all apps now".into(),
+                label: "Lock again now".into(),
                 activate: Box::new(|t: &mut Self| {
                     let _ = t.tx.send(Msg::Tray(TrayCmd::LockAll));
                 }),

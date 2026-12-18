@@ -11,6 +11,9 @@ All notable changes are listed here. The format follows
 - The shield on the status card gives a small bounce when you lock something.
 - Placeholder rows show while your apps are found, instead of blank text.
 - Tabs fade in when you switch.
+- About has "How Lockdot protects you" in plain words, plus links to a full feature guide and an "Under the hood" page with the technical details.
+- A one-line explanation of profiles under the profile chips.
+- Turning a lock on or off (one app or a whole list) now shows in Activity.
 
 ### Changed
 - New icon: the dot grid now has a keyhole in the middle, everywhere (app, top bar, desktop, macOS, website).
@@ -18,6 +21,7 @@ All notable changes are listed here. The format follows
 ### Fixed
 - With the Lockdot window open, the tray's Quit and Leave Guest did nothing but show the window. They now work.
 - Test runs no longer leave background engines behind.
+- The tray item "Lock all apps now" is now "Lock again now": it re-locks apps you unlocked, it doesn't lock every app.
 
 ## [0.3.0] - 2026-12-18
 
