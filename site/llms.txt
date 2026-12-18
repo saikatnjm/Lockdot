@@ -28,6 +28,11 @@
 - [Password protect any app](https://saikatnjm.github.io/Lockdot/password-protect-apps.html): Password protect any app on Windows, Mac or Linux in 30 seconds. Free, open source, works offline. PIN, pattern or password.
 - [Lock apps with your fingerprint](https://saikatnjm.github.io/Lockdot/lock-apps-with-fingerprint.html): Unlock locked apps with Windows Hello, Touch ID or a Linux fingerprint reader. Free and open source app lock.
 - [Guest mode for your computer](https://saikatnjm.github.io/Lockdot/guest-mode-shared-computer.html): Lending your laptop? Guest mode locks every app at once. Leaving Guest needs your PIN. Free app lock for Windows, Mac and Linux.
+- [App lock for Ubuntu](https://saikatnjm.github.io/Lockdot/app-lock-for-ubuntu.html): Lock apps on Ubuntu with a PIN, pattern, password or fingerprint. Free .deb, works on GNOME (X11 and Wayland). Open source, offline.
+- [App lock for Windows 11](https://saikatnjm.github.io/Lockdot/app-lock-for-windows-11.html): Lock any app on Windows 11 or 10 with a PIN, pattern, password or Windows Hello. Free, open source, no admin rights, no account.
+- [An open-source app locker](https://saikatnjm.github.io/Lockdot/open-source-app-locker.html): Lockdot is a fully open-source app locker for Linux, Windows and macOS, written in Rust. Read the code, build it yourself, no telemetry.
+- [Lock games and apps for kids](https://saikatnjm.github.io/Lockdot/lock-apps-for-kids.html): Lock games and apps on a shared PC by time and day, or hand it over in Guest mode. Free app lock for Windows, Mac and Linux.
+- [কম্পিউটারে অ্যাপ লক।](https://saikatnjm.github.io/Lockdot/app-lock-bangla.html): ফোনের মতো কম্পিউটারের যেকোনো অ্যাপ PIN, প্যাটার্ন, পাসওয়ার্ড বা ফিঙ্গারপ্রিন্ট দিয়ে লক করুন। Windows, Mac ও Linux-এর জন্য ফ্রি ও ওপেন সোর্স।
 - [A free Cisdem AppCrypt alternative](https://saikatnjm.github.io/Lockdot/cisdem-appcrypt-alternative.html): Looking for a free Cisdem AppCrypt alternative? Lockdot locks any app with PIN, pattern, password or fingerprint on Linux, Windows and macOS. Open source, no ads.
 - [A free GiliSoft EXE Lock alternative](https://saikatnjm.github.io/Lockdot/gilisoft-exe-lock-alternative.html): Looking for a free GiliSoft EXE Lock alternative? Lockdot locks any app with PIN, pattern, password or fingerprint on Linux, Windows and macOS. Open source, no ads.
 - [A free Folder Guard alternative](https://saikatnjm.github.io/Lockdot/folder-guard-alternative.html): Looking for a free Folder Guard alternative? Lockdot locks any app with PIN, pattern, password or fingerprint on Linux, Windows and macOS. Open source, no ads.
@@ -36,7 +41,7 @@
 - [Screen Time vs an app lock](https://saikatnjm.github.io/Lockdot/screen-time-vs-lockdot.html): Screen Time limits apps for kids. Lockdot locks apps with a PIN or Touch ID for privacy. See the difference.
 - [Family Safety vs an app lock](https://saikatnjm.github.io/Lockdot/family-safety-vs-lockdot.html): Family Safety blocks apps for children with a Microsoft account. Lockdot locks apps with a PIN for anyone, offline.
 - [Your phone's app lock, on your computer](https://saikatnjm.github.io/Lockdot/phone-app-lock-on-computer.html): Love the app lock on your iPhone (Face ID) or Android (AppLock, Secure Folder, Private Space)? Lockdot brings the same to Windows, Mac and Linux.
-- [App lockers, compared](https://saikatnjm.github.io/Lockdot/compare.html): Compare app lockers for Windows, Mac, Linux and phones: Cisdem AppCrypt, GiliSoft EXE Lock, Folder Guard, My Lockbox, AppLocker, Screen Time, Family Safety and Lockdot.
+- [App lockers, compared](https://saikatnjm.github.io/Lockdot/compare.html): Compare app lockers for Windows, Mac, Linux and phones: Cisdem AppCrypt, GiliSoft EXE Lock, Folder Guard, My Lockbox, Screen Time, Family Safety and Lockdot.
 
 ## Comparisons (facts checked December 2026)
 - Cisdem AppCrypt: macOS, Windows; From $19.99/year or $39.99 one-time (1 Mac)

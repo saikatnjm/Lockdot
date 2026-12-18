@@ -11,6 +11,7 @@ ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "site")
 BASE = "https://saikatnjm.github.io/Lockdot/"
 DL = "https://github.com/saikatnjm/Lockdot/releases/latest"
 CHECKED = "December 2026"
+LASTMOD = "2026-12-18"
 
 tpl = open(os.path.join(ROOT, "privacy.html"), encoding="utf-8").read()
 HEAD_TOP = tpl[: tpl.index("<title>")]
@@ -52,8 +53,8 @@ def faq_html(faq):
 
 PAGES = []
 
-def page(slug, title, desc, h1, lead, sections, faq=(), crumb=None, keywords=()):
-    PAGES.append(dict(slug=slug, title=title, desc=desc, h1=h1, lead=lead,
+def page(slug, title, desc, h1, lead, sections, faq=(), crumb=None, keywords=(), lang="en", cta="Download free"):
+    PAGES.append(dict(slug=slug, title=title, desc=desc, h1=h1, lead=lead, lang=lang, cta=cta,
                       sections=sections, faq=list(faq), crumb=crumb, keywords=list(keywords)))
 
 def steps(*items):
@@ -137,6 +138,74 @@ page("guest-mode-shared-computer", "Guest Mode for a Shared Computer: Lock Every
                                "Use <b>Work</b> and <b>Personal</b> profiles to lock different sets of apps.")),
       ("Lock games on school nights", "<p>Give any app a schedule, for example lock games on weekdays 18:00 to 08:00. Outside that window it opens freely.</p>")],
      COMMON_FAQ, crumb="Guides", keywords=["guest mode laptop", "lock apps for kids pc", "shared computer privacy"])
+
+# ---------------------------------------------------------------- more keywords
+page("app-lock-for-ubuntu", "App Lock for Ubuntu: Lock Apps with a PIN | Lockdot",
+     "Lock apps on Ubuntu with a PIN, pattern, password or fingerprint. Free .deb, works on GNOME (X11 and Wayland). Open source, offline.",
+     "App lock for Ubuntu.", "Install the .deb, pick a PIN, tick your apps. Works on Ubuntu 22.04, 24.04 and newer, on X11 and Wayland.",
+     [("Install on Ubuntu", steps("Download <b>lockdot_amd64.deb</b> from the latest release.", "Open it with App Center, or run <code>sudo apt install ./lockdot_*.deb</code>.",
+                                  "Open <b>Lockdot</b> from your app menu, set a PIN and tick the apps to lock.")),
+      ("Ubuntu notes", bullets("The tray icon uses AppIndicator, which Ubuntu turns on by default.",
+                               "Fingerprint unlock works with any reader set up in Settings, Users (fprintd).",
+                               "Ctrl+Alt+K locks every app at once (Lockdot can add the GNOME shortcut for you).",
+                               "Optional strict mode blocks locked apps before they start: <code>sudo lockdot-helper install</code>.")),
+      ("Everything included, free", table(LOCKDOT))],
+     COMMON_FAQ, crumb="Platforms", keywords=["app lock ubuntu", "lock application ubuntu", "password protect app ubuntu"])
+
+page("app-lock-for-windows-11", "App Lock for Windows 11: Free Password Lock for Apps | Lockdot",
+     "Lock any app on Windows 11 or 10 with a PIN, pattern, password or Windows Hello. Free, open source, no admin rights, no account.",
+     "App lock for Windows 11.", "Put a PIN, pattern, password or Windows Hello on any Windows 11 app. No installer, no admin rights, no account.",
+     [("Set up in a minute", steps("Download the Windows zip from the latest release and unzip it.", "Run <b>lockdot.exe</b>, pick a PIN and save the recovery code.",
+                                   "Tick the apps to lock. Windows Hello works if your PC has a fingerprint reader or face camera.")),
+      ("Why not Windows' own tools?", bullets("Microsoft Family Safety needs a Microsoft account and is made for parents and kids.",
+                                              "AppLocker policies are IT admin rules, not a lock screen with a PIN.",
+                                              'Lockdot asks for your PIN every time a locked app opens. <a href="family-safety-vs-lockdot.html">Full comparison</a>.')),
+      ("Everything included, free", table(LOCKDOT))],
+     COMMON_FAQ, crumb="Platforms", keywords=["app lock windows 11", "lock apps with password windows 11", "windows hello app lock"])
+
+page("open-source-app-locker", "Open Source App Locker for Desktop (GPL-3.0) | Lockdot",
+     "Lockdot is a fully open-source app locker for Linux, Windows and macOS, written in Rust. Read the code, build it yourself, no telemetry.",
+     "An open-source app locker.", "Every line is public under GPL-3.0. Read it, build it, audit it. No telemetry, no account, no ads.",
+     [("Why open source matters for a lock", bullets("You can check that your PIN is only stored as a salted Argon2id hash.",
+                                                     "You can confirm it never connects to the internet.",
+                                                     "Anyone can fix bugs or port it. Nobody can lock features behind a paywall later.")),
+      ("Built in Rust", bullets("A small engine (about 5 MB of memory) watches for locked apps and pauses them.",
+                                "The interface uses Slint with software rendering, so it stays light.",
+                                'Tested on Ubuntu, Debian, Fedora, Arch, openSUSE, Windows and macOS on every change. <a href="https://github.com/saikatnjm/Lockdot">Source on GitHub</a>.')),
+      ("Everything included, free", table(LOCKDOT))],
+     COMMON_FAQ, crumb="Guides", keywords=["open source app locker", "app locker github", "rust app locker"])
+
+page("lock-apps-for-kids", "Lock Games and Apps for Kids on PC | Lockdot",
+     "Lock games and apps on a shared PC by time and day, or hand it over in Guest mode. Free app lock for Windows, Mac and Linux.",
+     "Lock games and apps for kids.", "Lock games on school nights, keep your mail and chats private, and hand the computer over without worry.",
+     [("Lock by schedule", steps("Open Lockdot and tap the game or app.", "Turn on <b>Only lock at certain times</b>.",
+                                 "Pick the days and hours, for example weekdays 18:00 to 08:00.") +
+       "<p>Outside that window the app opens normally.</p>"),
+      ("Lock everything at once", bullets("Switch to the <b>Guest</b> profile: every app you chose is locked.",
+                                          "Leaving Guest needs your PIN.",
+                                          "After a few wrong tries Lockdot waits longer each time, and can take an intruder photo.")),
+      ("Good to know", "<p>Lockdot is a privacy lock, not full parental control: it does not block websites or count screen time. Pair it with your system's parental tools for that.</p>")],
+     COMMON_FAQ, crumb="Guides", keywords=["lock games pc kids", "lock apps for kids windows", "schedule app lock"])
+
+BN_FAQ = [
+    ("Lockdot কি একদম ফ্রি?", "হ্যাঁ। এটা GPL-3.0 লাইসেন্সে ওপেন সোর্স। সব ফিচার ফ্রি, কোনো ট্রায়াল, বিজ্ঞাপন বা অ্যাকাউন্ট নেই।"),
+    ("এটা কি ইন্টারনেটে কোনো ডেটা পাঠায়?", "না। এটা নিজে থেকে কখনো ইন্টারনেটে যায় না। আপনার PIN শুধু একটা নিরাপদ হ্যাশ হিসেবে আপনার কম্পিউটারেই থাকে।"),
+    ("PIN ভুলে গেলে কী করব?", "সেটআপের সময় যে রিকভারি কোড দেওয়া হয়, সেটা লক স্ক্রিনে দিয়ে নতুন PIN বসাতে পারবেন।"),
+    ("কোন কোন কম্পিউটারে চলে?", "Linux (Ubuntu, Fedora, Debian, Arch ইত্যাদি), Windows 10/11 এবং macOS-এ চলে।"),
+]
+page("app-lock-bangla", "কম্পিউটারে অ্যাপ লক: ফ্রি অ্যাপ লক Windows, Mac, Linux | Lockdot",
+     "ফোনের মতো কম্পিউটারের যেকোনো অ্যাপ PIN, প্যাটার্ন, পাসওয়ার্ড বা ফিঙ্গারপ্রিন্ট দিয়ে লক করুন। Windows, Mac ও Linux-এর জন্য ফ্রি ও ওপেন সোর্স।",
+     "কম্পিউটারে অ্যাপ লক।", "ফোনে যেমন অ্যাপ লক করেন, কম্পিউটারেও ঠিক তেমন। PIN, প্যাটার্ন, পাসওয়ার্ড বা ফিঙ্গারপ্রিন্ট দিয়ে যেকোনো অ্যাপ লক করুন। একদম ফ্রি।",
+     [("কীভাবে কাজ করে", steps("Lockdot ডাউনলোড করে খুলুন।", "একটা PIN, প্যাটার্ন বা পাসওয়ার্ড বেছে নিন, রিকভারি কোড সংরক্ষণ করুন।",
+                              "যে অ্যাপগুলো লক করতে চান সেগুলোতে টিক দিন। এখন কেউ সেই অ্যাপ খুললেই PIN চাইবে।")),
+      ("যা যা পাবেন, সব ফ্রি", bullets("<b>প্রতিটা অ্যাপের আলাদা লক:</b> চাইলে কোনো অ্যাপে আলাদা PIN বা প্যাটার্ন দিন।",
+                                     "<b>সময় ধরে লক:</b> যেমন স্কুলের দিনে সন্ধ্যার পর গেম লক।",
+                                     "<b>গেস্ট মোড:</b> কম্পিউটার কাউকে দেওয়ার আগে এক ক্লিকে সব অ্যাপ লক।",
+                                     "<b>ইনট্রুডার ছবি:</b> কয়েকবার ভুল PIN দিলে ওয়েবক্যামে ছবি, শুধু আপনার কম্পিউটারেই থাকে।",
+                                     "<b>ডিকয় স্ক্রিন:</b> লক করা অ্যাপ প্রথমে ভুয়া \"not responding\" বক্স দেখায়।",
+                                     "<b>অফলাইন:</b> কোনো অ্যাকাউন্ট, বিজ্ঞাপন বা ট্র্যাকিং নেই।")),
+      ("Windows, Mac ও Linux", '<div class="rel"><a href="app-lock-for-windows.html">Windows</a><a href="app-lock-for-mac.html">macOS</a><a href="app-lock-for-linux.html">Linux</a><a href="app-lock-for-ubuntu.html">Ubuntu</a></div>')],
+     BN_FAQ, crumb=None, keywords=["কম্পিউটারে অ্যাপ লক", "পিসিতে অ্যাপ লক", "app lock bangla"], lang="bn", cta="ফ্রি ডাউনলোড")
 
 # ---------------------------------------------------------------- comparisons
 COMP = []  # (slug, name, platforms, price, short)
@@ -229,7 +298,7 @@ page("phone-app-lock-on-computer", "iPhone & Android App Lock, Now on Your Compu
 
 rows = "".join(f'<tr><td><a href="{s}.html">{e(n)}</a></td><td>{e(p)}</td><td>{e(pr)}</td></tr>' for s, n, p, pr in COMP)
 page("compare", "App Lock Comparison: Free vs Paid Lockers (2026) | Lockdot",
-     "Compare app lockers for Windows, Mac, Linux and phones: Cisdem AppCrypt, GiliSoft EXE Lock, Folder Guard, My Lockbox, AppLocker, Screen Time, Family Safety and Lockdot.",
+     "Compare app lockers for Windows, Mac, Linux and phones: Cisdem AppCrypt, GiliSoft EXE Lock, Folder Guard, My Lockbox, Screen Time, Family Safety and Lockdot.",
      "App lockers, compared.", "Honest, sourced comparisons with the app lockers people use most.",
      [("All comparisons", '<div class="tbl doc"><table><thead><tr><th>Product</th><th>Platforms</th><th>Price</th></tr></thead><tbody>'
        '<tr><td class="us"><b>Lockdot</b></td><td class="us">Linux, Windows, macOS</td><td class="us">Free, open source</td></tr>' + rows + "</tbody></table></div>" +
@@ -256,8 +325,15 @@ def render(p):
     related = [x for x in PAGES if x["slug"] != p["slug"]][:0]
     rel = '<div class="rel">' + "".join(
         f'<a href="{x["slug"]}.html">{e(x["h1"].rstrip("."))}</a>' for x in PAGES if x["slug"] != p["slug"]) + "</div>"
-    return (HEAD_TOP + f"<title>{e(p['title'])}</title>\n<meta name=\"description\" content=\"{e(p['desc'])}\">\n"
-            + HEAD_MID
+    top = HEAD_TOP.replace('lang="en"', f'lang="{p["lang"]}"')
+    alt = ""
+    if p["slug"] == "app-lock-bangla":
+        alt = (f'<link rel="alternate" hreflang="bn" href="{url}"><link rel="alternate" hreflang="en" href="{BASE}">'
+               f'<link rel="alternate" hreflang="x-default" href="{BASE}">\n')
+    qa_title = "প্রশ্ন ও উত্তর" if p["lang"] == "bn" else "Questions"
+    more_title = "আরও" if p["lang"] == "bn" else "More"
+    return (top + f"<title>{e(p['title'])}</title>\n<meta name=\"description\" content=\"{e(p['desc'])}\">\n"
+            + '<meta name="robots" content="index,follow,max-image-preview:large">\n' + alt + HEAD_MID
             + f'<link rel="canonical" href="{url}">\n<meta property="og:type" content="article"><meta property="og:title" content="{e(p["title"])}">'
             + f'<meta property="og:description" content="{e(p["desc"])}"><meta property="og:url" content="{url}">'
             + f'<meta property="og:image" content="{BASE}assets/og.png"><meta name="twitter:card" content="summary_large_image">\n'
@@ -266,10 +342,10 @@ def render(p):
             + f'<main class="w page doc"><nav class="crumbs" aria-label="Breadcrumb"><a href="./">Lockdot</a>'
             + (f' / <a href="compare.html">Compare</a>' if p["crumb"] == "Compare" else (f" / {e(p['crumb'])}" if p["crumb"] else ""))
             + f'</nav><h1>{e(p["h1"])}</h1><p class="lead">{e(p["lead"])}</p>'
-            + f'<p><a class="btn" href="{DL}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg>Download free</a></p>'
+            + f'<p><a class="btn" href="{DL}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg>{e(p["cta"])}</a></p>'
             + secs
-            + (f"<section><h2>Questions</h2>{faq_html(p['faq'])}</section>" if p["faq"] else "")
-            + f"<section><h2>More</h2>{rel}</section></main>\n" + FOOT)
+            + (f"<section><h2>{qa_title}</h2>{faq_html(p['faq'])}</section>" if p["faq"] else "")
+            + f"<section><h2>{more_title}</h2>{rel}</section></main>\n" + FOOT)
 
 for p in PAGES:
     with open(os.path.join(ROOT, p["slug"] + ".html"), "w", encoding="utf-8") as f:
@@ -278,7 +354,7 @@ for p in PAGES:
 urls = [BASE, BASE + "privacy.html"] + [BASE + p["slug"] + ".html" for p in PAGES]
 with open(os.path.join(ROOT, "sitemap.xml"), "w") as f:
     f.write('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
-            + "".join(f"<url><loc>{u}</loc></url>\n" for u in urls) + "</urlset>\n")
+            + "".join(f"<url><loc>{u}</loc><lastmod>{LASTMOD}</lastmod></url>\n" for u in urls) + "</urlset>\n")
 
 # llms.txt: a plain summary for AI search and assistants (llmstxt.org format).
 strip = lambda s: re.sub(r"<[^>]+>", "", s)
