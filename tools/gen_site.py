@@ -143,55 +143,47 @@ page("guest-mode-shared-computer", "Guest Mode for a Shared Computer: Lock Every
 # ---------------------------------------------------------------- install / update / uninstall
 REPO = "https://github.com/saikatnjm/Lockdot"
 REL = f"{REPO}/releases"
-page("guide", "How Lockdot works: every feature explained | Lockdot",
-     "A plain guide to every Lockdot feature: locking apps, profiles, unlock methods, lock-again rules, schedules, decoy screen, intruder photo, pause, strict mode and updates.",
-     "How Lockdot works.", "Every feature in one place, in plain words. You don't need all of them: tick a few apps and Lockdot works.",
-     [("The basics|basics", "<p>Lockdot runs quietly in the background. When you open an app you locked, Lockdot freezes it and asks for your PIN, pattern or password. "
-       "Get it right and the app carries on. Close the lock screen and the app stays frozen, or closes if it had only just started.</p>"
-       + steps("Open Lockdot and go to <b>Apps</b>.", "Switch on the apps you want to lock. They move to the <b>Locked</b> list.",
-               "That's it. Open one of them to see the lock screen.")),
-      ("Locking apps|apps", bullets(
-          "<b>Switch</b> next to an app: lock or unlock that one app.",
-          "<b>Lock all / Unlock all</b> next to a list heading: flip every app in that list at once. If you typed in the search box, only the apps you see are changed.",
-          "<b>Search apps</b>: find an app quickly by name.",
-          "Tap an app's name to open its own settings (below).")),
-      ("Profiles: Personal, Work, Guest|profiles", "<p>A profile is a list of locked apps. Only one profile is on at a time; tap a chip at the top of <b>Apps</b> to switch.</p>" + bullets(
-          "<b>Personal</b>: your everyday list, for example chats, photos and your browser.",
-          "<b>Work</b>: a different list for work hours, for example lock personal chats while keeping work apps open.",
-          "<b>Guest</b>: for when you hand your computer to someone. It locks every app you locked in any profile, all at once. "
-          "Going into Guest needs no PIN, so it's quick. Leaving Guest needs your PIN, so the other person can't.")),
-      ("One app's settings|app-settings", bullets(
-          "<b>Only lock at certain times</b>: for example lock games from 20:00 to 07:00. Outside those hours the app opens freely.",
-          "<b>Lock again after unlocking</b>: how long this app stays open after you unlock it. <b>Default</b> uses the general setting in Security.",
-          "<b>Own unlock method</b>: give this app its own PIN, pattern or password. Your main one still works for it too.")),
-      ("Unlock methods|unlock", bullets(
-          "<b>Unlock method</b>: PIN, pattern or password. You can change it any time in <b>Security</b>; it asks for the current one first.",
-          "<b>Fingerprint</b>: if your computer has a fingerprint reader set up, you can unlock with your finger instead.",
-          "<b>Recovery code</b>: a long code you saved during setup. Forgot your PIN? Use the code on any lock screen to set a new one. "
-          "<b>New code</b> makes a fresh code and the old one stops working.")),
-      ("Lock again|lock-again", "<p>After you unlock an app, when should it lock again?</p>" + bullets(
-          "<b>When the app is closed</b>: the next time you open it, it asks again.",
-          "<b>When the screen locks or sleeps</b>: everything you unlocked locks again.",
-          "<b>Lock again after unlocking</b>: a timer: never, 1 minute, 5, 15 or an hour.",
-          "<b>Close the app instead of freezing it</b>: when an open app is locked again, close it rather than freeze it.",
-          "<b>Lock again</b> on the green card (or Ctrl+Alt+K, or <code>lockdot lock-all</code>): lock every app you unlocked, right now. "
-          "The button only shows while a locked app is open and unlocked.")),
-      ("Protection|protection", bullets(
-          "<b>Ask for PIN to open Lockdot</b>: nobody can open Lockdot's settings, pause or quit it without your PIN.",
-          "<b>Wrong tries before a waiting time</b>: after 3, 5 or 10 wrong tries, the lock screen makes you wait. Each time it happens again, the wait doubles.",
-          "<b>Intruder photo</b>: when that happens, Lockdot takes a webcam photo. Photos stay on this computer and show up in <b>Activity</b>.",
-          "<b>Decoy screen</b>: a locked app first looks frozen, as if it crashed, with no sign of a lock. Press and hold the title to get the real lock screen.",
-          "<b>Start when I log in</b>: protection turns on by itself every time you log in.",
-          "<b>Pause protection</b>: everything unlocks for 15 minutes or an hour, then locks again by itself. <b>Resume</b> ends it early.",
-          "<b>Strict mode</b> (Linux, optional): blocks locked apps before they even start, instead of freezing them a moment later. "
-          "Turn it on once with <code>sudo lockdot-helper install</code>.")),
-      ("The top-bar icon|tray", "<p>While protection is on, Lockdot shows a small icon in the top bar (on GNOME this needs the AppIndicator extension). "
-       "Its menu opens Lockdot, locks your unlocked apps again (<b>Lock again now</b>), shows waiting lock screens, turns <b>Guest mode</b> on or off, or quits. "
-       "Closing the Lockdot window does not stop protection; only <b>Quit Lockdot…</b> does, and it asks for your PIN.</p>"),
-      ("Activity|activity", "<p>A list of what happened: apps unlocked, wrong tries, waiting times, intruder photos, profile changes, and if Lockdot was stopped. "
-       "It never leaves your computer.</p>"),
-      ("Updates|updates", "<p>In <b>About</b>, <b>Check now</b> looks for a new version and shows what's new. Nothing changes until you tap <b>Update now</b>. "
-       f'<b>All versions</b> lets you go back to an earlier one. Full steps are on the <a href="install.html">install and update page</a>.</p>')],
+import sys as _sys, os as _os
+_sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
+from guide_data import SCREENS as G_SCREENS, TRAY as G_TRAY, W as G_W, H as G_H
+
+def g_screen(sc):
+    pins = "".join(f'<a class="gpin" href="#{sc["id"]}-{n}" style="left:{x / G_W * 100:.1f}%;top:{y / G_H * 100:.1f}%" '
+                   f'aria-label="{n}: {e(t)}">{n}</a>' for n, (x, y, t, _) in enumerate(sc["items"], 1))
+    items = "".join(f'<li id="{sc["id"]}-{n}" data-n="{n}"><b>{e(t)}</b><span>{d}</span></li>'
+                    for n, (_, _, t, d) in enumerate(sc["items"], 1))
+    return (f'<div class="gscreen"><figure class="gshot"><img src="assets/guide/{sc["img"]}.webp" width="{G_W}" height="{G_H}" '
+            f'loading="lazy" alt="Lockdot: {e(sc["title"])}">{pins}</figure><ol class="glist">{items}</ol></div>')
+
+G_INDEX = "".join(f'<a href="#{sc["id"]}">{e(sc["title"].split(":")[0])}</a>' for sc in G_SCREENS
+                  if sc["id"] in ("apps", "app-settings", "lock-screen", "unlock", "activity", "about"))
+G_FIND = ('<div class="gfind"><input id="gq" type="search" autocomplete="off" placeholder="Search a button or menu, e.g. Guest, Lock again, PIN" '
+          'aria-label="Search the guide"><p id="gnone" hidden>Nothing matches. Try another word, like PIN, Guest or pause.</p>'
+          f'<nav class="gidx" aria-label="Screens">{G_INDEX}</nav></div>'
+          "<p>Each screen below is the real app. The numbers on it match the list beside it: tap a button in Lockdot, and this is what happens.</p>"
+          + steps("Open Lockdot and go to <b>Apps</b>.", "Switch on the apps you want to lock.",
+                  "Done. Open one of them and Lockdot asks for your PIN."))
+G_JS = """<script>(()=>{const q=document.getElementById('gq'),none=document.getElementById('gnone');
+const secs=[...document.querySelectorAll('section.gsec')];
+q.addEventListener('input',()=>{const w=q.value.trim().toLowerCase();let any=false;
+secs.forEach(s=>{let hit=false;const head=s.querySelector('h2').textContent.toLowerCase().includes(w);
+s.querySelectorAll('.glist li').forEach(li=>{const m=!w||head||li.textContent.toLowerCase().includes(w);li.hidden=!m;if(m)hit=true;
+const pin=s.querySelector('.gpin[href="#'+li.id+'"]');if(pin)pin.classList.toggle('dim',!m);});
+const t=s.querySelector('.glist')?s.querySelector('.glist li:not([hidden])'):null;
+const show=!w||hit||(!s.querySelector('.glist')&&s.textContent.toLowerCase().includes(w));s.hidden=!show;if(show)any=true;});
+none.hidden=any;});if(q.value)q.dispatchEvent(new Event('input'));
+document.querySelectorAll('.glist li').forEach(li=>{const pin=()=>li.closest('.gscreen').querySelector('.gpin[href="#'+li.id+'"]');
+li.addEventListener('mouseenter',()=>pin().classList.add('on'));li.addEventListener('mouseleave',()=>pin().classList.remove('on'));
+li.addEventListener('click',()=>{document.querySelectorAll('.gpin.on').forEach(p=>p.classList.remove('on'));pin().classList.add('on');});});
+document.querySelectorAll('.gpin').forEach(p=>p.addEventListener('click',ev=>{ev.preventDefault();const li=document.querySelector(p.getAttribute('href'));
+document.querySelectorAll('.glist li.on').forEach(x=>x.classList.remove('on'));li.classList.add('on');li.scrollIntoView({block:'nearest',behavior:'smooth'});}));})();</script>"""
+
+page("guide", "How Lockdot works: every button explained, with pictures | Lockdot",
+     "A visual guide to Lockdot: real screenshots of every screen with each button numbered and explained. Search for any menu or setting.",
+     "How Lockdot works.", "Every screen, every button, explained on the real app. Search for a menu or scroll through.",
+     [("Find a feature|find", G_FIND)]
+     + [(f'{sc["title"]}|{sc["id"]}', g_screen(sc)) for sc in G_SCREENS]
+     + [(f"{G_TRAY[0]}|tray", f"<p>{G_TRAY[1]}</p>" + G_JS)],
      [("Do I need to use all of this?", "No. Lock a few apps and you're done. Everything else is optional."),
       ("What's the difference between Lock all and Lock again?", "Lock all switches every app in a list to locked, for good. Lock again only re-locks apps you unlocked a moment ago; your list doesn't change."),
       ("Does closing the window turn Lockdot off?", "No. Protection keeps running in the background. Only Quit Lockdot, with your PIN, stops it.")],
@@ -565,7 +557,8 @@ def render(p):
             {"@type": "Question", "name": q, "acceptedAnswer": {"@type": "Answer", "text": a}} for q, a in p["faq"]]})
     def sec(h, body):
         h, _, anchor = h.partition("|")
-        return f'<section{f' id="{anchor}"' if anchor else ""}><h2>{e(h)}</h2>{body}</section>'
+        cls = ' class="gsec"' if p["slug"] == "guide" and anchor != "find" else ""
+        return f'<section{f' id="{anchor}"' if anchor else ""}{cls}><h2>{e(h)}</h2>{body}</section>'
     secs = "".join(sec(h, body) for h, body in p["sections"])
     related = [x for x in PAGES if x["slug"] != p["slug"]][:0]
     rel = '<div class="rel">' + "".join(

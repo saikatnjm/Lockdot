@@ -6,6 +6,12 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 fn data_dirs() -> Vec<PathBuf> {
+    // Sandbox only (tests, website screenshots): read apps from one folder.
+    if std::env::var_os("LOCKDOT_SANDBOX").is_some()
+        && let Some(d) = std::env::var_os("LOCKDOT_APPS_DIR")
+    {
+        return vec![PathBuf::from(d)];
+    }
     let mut v = Vec::new();
     if let Some(h) = dirs::data_dir() {
         v.push(h);

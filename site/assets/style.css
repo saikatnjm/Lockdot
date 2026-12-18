@@ -278,3 +278,21 @@ footer .fl{display:flex;gap:16px;flex-wrap:wrap}
 .rel a:hover{color:var(--tx);border-color:var(--ac);text-decoration:none}
 footer .fl2{display:flex;flex-wrap:wrap;gap:6px 14px;width:100%;font-size:12px}
 .more{text-align:center;margin-top:16px;font-size:14px}
+/* visual guide */
+.gfind{padding:4px 0 12px;margin-bottom:14px}
+.gfind input{width:100%;font:inherit;font-size:16px;color:var(--tx);background:var(--card2);border:1px solid var(--line2);border-radius:var(--r2);padding:13px 16px;outline:none}
+.gfind input:focus{border-color:var(--ac)}
+.gfind p{color:var(--no);margin:10px 0 0}
+.gidx{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.gidx a{font-size:13px;color:var(--sub);border:1px solid var(--line);border-radius:99px;padding:5px 12px;text-decoration:none}.gidx a:hover{color:var(--tx);border-color:var(--line2)}
+.gscreen{display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:28px;align-items:start}
+.gshot{position:relative;margin:0;border-radius:26px;overflow:hidden;box-shadow:var(--shadow);position:sticky;top:150px}
+.gshot img{display:block;width:100%;height:auto}
+.gpin{position:absolute;transform:translate(-50%,-50%);width:24px;height:24px;border-radius:50%;background:var(--ac);color:var(--on-ac);font:700 12px/24px var(--font);text-align:center;text-decoration:none;box-shadow:0 0 0 3px rgba(0,0,0,.35);transition:transform .15s,opacity .15s}
+.gpin.on{transform:translate(-50%,-50%) scale(1.35);box-shadow:0 0 0 4px rgba(200,245,66,.35)}
+.gpin.dim{opacity:.25}
+.doc .glist{list-style:none;margin:0;padding:0;counter-reset:none}
+.doc .glist li{display:grid;grid-template-columns:28px minmax(0,1fr);column-gap:10px;padding:10px 12px;margin:0 0 6px;border-radius:var(--r2);border:1px solid transparent;cursor:pointer}
+.doc .glist li::before{content:attr(data-n);grid-row:span 2;width:24px;height:24px;border-radius:50%;background:var(--ac);color:var(--on-ac);font:700 12px/24px var(--font);text-align:center;margin-top:1px}
+.doc .glist li>b{display:block}.doc .glist li>span{color:var(--sub);overflow-wrap:anywhere}
+.doc .glist li:hover,.doc .glist li.on{background:var(--card2);border-color:var(--line)}
+@media (max-width:720px){.gscreen{grid-template-columns:1fr}.gshot{position:relative;top:0;max-width:300px;margin:0 auto}}
