@@ -19,13 +19,28 @@ component StatusCard inherits Rectangle {
             width: 48px;
             height: 48px;
             y: (parent.height - self.height) / 2;
-            border-radius: 14px;
-            background: root.fg.with-alpha(0.16);
-            Icon {
-                source: Ui.status-kind == 0 ? @image-url("icons/shield.svg") : Ui.status-kind == 1 ? @image-url("icons/pause.svg") : @image-url("icons/shield-off.svg");
-                tint: root.fg;
-                width: 26px;
-                height: 26px;
+            // Bounce: the badge grows a little, then settles, after locking.
+            property <length> s: Ui.shield-pulse ? 58px : 48px;
+            animate s { duration: 260ms; easing: cubic-bezier(0.34, 1.56, 0.64, 1); }
+            Rectangle {
+                x: (parent.width - parent.s) / 2;
+                y: (parent.height - parent.s) / 2;
+                width: parent.s;
+                height: parent.s;
+                border-radius: parent.s * 0.29;
+                background: root.fg.with-alpha(Ui.shield-pulse ? 0.3 : 0.16);
+                animate background { duration: 260ms; }
+                Icon {
+                    source: Ui.status-kind == 0 ? @image-url("icons/shield.svg") : Ui.status-kind == 1 ? @image-url("icons/pause.svg") : @image-url("icons/shield-off.svg");
+                    tint: root.fg;
+                    width: parent.width * 0.54;
+                    height: parent.width * 0.54;
+                }
+            }
+            Timer {
+                interval: 280ms;
+                running: Ui.shield-pulse;
+                triggered => { Ui.shield-pulse = false; }
             }
         }
         VerticalLayout {
@@ -53,6 +68,7 @@ component StatusCard inherits Rectangle {
                 mouse-cursor: pointer;
                 clicked => {
                     if (Ui.status-kind == 0) {
+                        Ui.shield-pulse = true;
                         Ui.lock-all();
                     } else if (Ui.status-kind == 1) {
                         Ui.pause(0);
@@ -701,10 +717,32 @@ export component MainWindow inherits Window {
             }
         }
 
-        if Ui.tab == 0: AppsTab { vertical-stretch: 1; }
-        if Ui.tab == 1: SecurityTab { vertical-stretch: 1; }
-        if Ui.tab == 2: ActivityTab { vertical-stretch: 1; }
-        if Ui.tab == 3: AboutTab { vertical-stretch: 1; }
+        // Tabs fade in when you switch: jump to clear, then ease back in.
+        tabs := Rectangle {
+            vertical-stretch: 1;
+            property <int> tab: Ui.tab;
+            property <bool> fading;
+            changed tab => { self.fading = true; }
+            Timer {
+                interval: 16ms;
+                running: tabs.fading;
+                triggered => { tabs.fading = false; }
+            }
+            states [
+                fading when tabs.fading: {
+                    opacity: 0.0;
+                    out {
+                        animate opacity { duration: 180ms; easing: ease-out; }
+                    }
+                }
+            ]
+            VerticalLayout {
+                if Ui.tab == 0: AppsTab { vertical-stretch: 1; }
+                if Ui.tab == 1: SecurityTab { vertical-stretch: 1; }
+                if Ui.tab == 2: ActivityTab { vertical-stretch: 1; }
+                if Ui.tab == 3: AboutTab { vertical-stretch: 1; }
+            }
+        }
 
         Rectangle {
             height: 64px;

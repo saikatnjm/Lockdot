@@ -221,6 +221,7 @@ pub fn run(id: u64) -> Result<(), slint::PlatformError> {
                 ui.set_path_cmds("M 0 0".into());
                 ui.set_message("Connect at least 4 dots".into());
                 ui.set_error(true);
+                ui.invoke_shake();
                 return;
             }
             submit(secret);
@@ -346,6 +347,7 @@ fn on_verified(ui: &LockWindow, resp: std::io::Result<Response>) {
             ui.set_lit(ModelRc::new(VecModel::from(vec![false; 9])));
             ui.set_path_cmds("M 0 0".into());
             ui.set_error(true);
+            ui.invoke_shake();
             if wait_secs > 0 {
                 s.wait_until = Some(Instant::now() + Duration::from_secs(wait_secs as u64));
                 ui.set_wait_secs(wait_secs as i32);

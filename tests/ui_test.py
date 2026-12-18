@@ -305,7 +305,7 @@ tap Done
 
 def scenario_lock_screen(fake):
     for kind, secret, steps in [
-        ("pin", "2468", "type 0000\nwait 600\nexpect Wrong PIN. 2 tries left\nshot 02-wrong\ntype 2468\nwait 400"),
+        ("pin", "2468", "type 0000\nwait 120\nshot 02a-shake\nwait 480\nexpect Wrong PIN. 2 tries left\nshot 02-wrong\ntype 2468\nwait 400"),
         ("pattern", "1-4-7-8", f"dragin Pattern pad; 42,42 132,42\nexpect Connect at least 4 dots\ndragin Pattern pad; {L_SHAPE}\nwait 400"),
         ("password", "open sesame", "type open sesame\nkey Return\nwait 400"),
     ]:
@@ -350,6 +350,27 @@ def scenario_decoy(fake):
             app.kill()
         finally:
             sb.close()
+
+def scenario_loading():
+    sb = Sandbox("loading")
+    sb.configure()
+    sb.start_engine()
+    sb.env["LOCKDOT_TEST_SLOW_APPS"] = "1"
+    try:
+        code, out = sb.run_ui("""
+expect Lockdot is locked
+type 2468
+wait 400
+expect Finding your apps…
+absent LOCKED · 1
+shot 01-placeholder
+wait 2600
+expect LOCKED · 1
+absent Finding your apps…
+""")
+        check("placeholder rows while apps load, then the list", code == 0, out)
+    finally:
+        sb.close()
 
 def scenario_app_own_lock():
     sb = Sandbox("own-lock")
@@ -403,6 +424,10 @@ def scenario_updates():
     os.makedirs(upd, exist_ok=True)
     sb.env["LOCKDOT_UPDATE_DIR"] = upd
     try:
+        # The sandbox offers the next minor version above the workspace's.
+        import re
+        cur = re.search(r'^version = "(\d+)\.(\d+)', open(os.path.join(os.path.dirname(__file__), "..", "Cargo.toml")).read(), re.M)
+        nxt = f"{cur.group(1)}.{int(cur.group(2)) + 1}.0"
         code, out = sb.run_ui("""
 expect Lockdot is locked
 type 2468
@@ -416,7 +441,7 @@ expect What's new
 shot 01-available
 tap Update now
 wait 800
-expect Lockdot 0.3.0 installed
+expect Lockdot NEXT installed
 tap All versions
 wait 300
 expect Go back
@@ -424,7 +449,7 @@ shot 02-versions
 tap Go back
 wait 800
 expect Lockdot 0.1.0 installed
-""")
+""".replace("NEXT", nxt))
         check("updates: check, install newer, go back to older", code == 0, out)
         got = open(os.path.join(upd, "installed-version")).read() if os.path.exists(os.path.join(upd, "installed-version")) else ""
         check("rollback installed the older version", got == "0.1.0", got)
@@ -463,6 +488,7 @@ def main():
     scenario_gate_actions_need_pin()
     scenario_lock_screen(fake)
     scenario_app_own_lock()
+    scenario_loading()
     scenario_decoy(fake)
     scenario_updates()
     scenario_single_window()

@@ -43,6 +43,16 @@ export component LockWindow inherits Window {
     // Decoy: a fake "not responding" box. Press and hold its title to reveal the lock.
     in-out property <bool> decoy;
     in property <bool> unlocked;
+    // Wrong-try shake: a few quick side-to-side steps that get smaller.
+    property <int> shake-step;
+    property <length> shake-dx: shake-step == 0 ? 0px : (Math.mod(shake-step, 2) == 0 ? 1 : -1) * shake-step * 2px;
+    animate shake-dx { duration: 45ms; }
+    public function shake() { shake-step = 6; }
+    Timer {
+        interval: 50ms;
+        running: root.shake-step > 0;
+        triggered => { root.shake-step -= 1; }
+    }
     callback reveal();
     callback bio();
     callback pattern-down(length, length);
@@ -174,24 +184,34 @@ export component LockWindow inherits Window {
                     }
                 }
                 Rectangle { height: 10px; }
-                SecretEntry {
-                    mode: root.mode;
-                    dark: true;
-                    enabled: root.wait-secs == 0;
-                    pin-length: root.pin-length;
-                    typed: root.typed;
-                    error: root.error;
-                    show-bio: root.show-bio;
-                    lit: root.lit;
-                    path-cmds: root.path-cmds;
-                    password <=> root.password;
-                    digit(d) => { root.digit(d); }
-                    delete => { root.delete(); }
-                    submit => { root.submit(); }
-                    bio => { root.bio(); }
-                    pattern-down(x, y) => { root.pattern-down(x, y); }
-                    pattern-move(x, y) => { root.pattern-move(x, y); }
-                    pattern-up => { root.pattern-up(); }
+                Rectangle {
+                    min-width: se.min-width;
+                    min-height: se.min-height;
+                    preferred-width: se.preferred-width;
+                    preferred-height: se.preferred-height;
+                    se := SecretEntry {
+                        // Shakes sideways after a wrong try, like a phone.
+                        x: root.shake-dx;
+                        width: parent.width;
+                        height: parent.height;
+                        mode: root.mode;
+                        dark: true;
+                        enabled: root.wait-secs == 0;
+                        pin-length: root.pin-length;
+                        typed: root.typed;
+                        error: root.error;
+                        show-bio: root.show-bio;
+                        lit: root.lit;
+                        path-cmds: root.path-cmds;
+                        password <=> root.password;
+                        digit(d) => { root.digit(d); }
+                        delete => { root.delete(); }
+                        submit => { root.submit(); }
+                        bio => { root.bio(); }
+                        pattern-down(x, y) => { root.pattern-down(x, y); }
+                        pattern-move(x, y) => { root.pattern-move(x, y); }
+                        pattern-up => { root.pattern-up(); }
+                    }
                 }
                 Rectangle { height: 8px; }
                 HorizontalLayout {

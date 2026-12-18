@@ -74,6 +74,17 @@ export component EntryPanel inherits FocusScope {
     changed mode => {
         if (root.mode != "password") { root.focus(); }
     }
+    // Shake after a wrong try (Rust bumps Ui.entry-shakes).
+    property <int> shakes: Ui.entry-shakes;
+    property <int> shake-step;
+    property <length> shake-dx: shake-step == 0 ? 0px : (Math.mod(shake-step, 2) == 0 ? 1 : -1) * shake-step * 2px;
+    animate shake-dx { duration: 45ms; }
+    changed shakes => { root.shake-step = 6; }
+    Timer {
+        interval: 50ms;
+        running: root.shake-step > 0;
+        triggered => { root.shake-step -= 1; }
+    }
     key-pressed(e) => {
         if (e.text == Key.Escape) {
             if (root.allow-back) { Ui.entry-back(); }
@@ -131,24 +142,33 @@ export component EntryPanel inherits FocusScope {
             wrap: word-wrap;
         }
         Rectangle { height: 6px; }
-        entry := SecretEntry {
-            mode: Ui.entry-mode;
-            dark: Theme.dark;
-            enabled: Ui.wait-secs == 0;
-            pin-length: Ui.entry-pin-length;
-            typed: Ui.entry-typed;
-            error: Ui.entry-error;
-            show-bio: Ui.entry-show-bio;
-            lit: Ui.lit;
-            path-cmds: Ui.path-cmds;
-            password <=> Ui.entry-password;
-            digit(d) => { Ui.entry-digit(d); }
-            delete => { Ui.entry-delete(); }
-            submit => { Ui.entry-submit(); }
-            bio => { Ui.entry-bio(); }
-            pattern-down(x, y) => { Ui.pattern-down(x, y); }
-            pattern-move(x, y) => { Ui.pattern-move(x, y); }
-            pattern-up => { Ui.pattern-up(); }
+        Rectangle {
+            min-width: entry.min-width;
+            min-height: entry.min-height;
+            preferred-width: entry.preferred-width;
+            preferred-height: entry.preferred-height;
+            entry := SecretEntry {
+                x: root.shake-dx;
+                width: parent.width;
+                height: parent.height;
+                mode: Ui.entry-mode;
+                dark: Theme.dark;
+                enabled: Ui.wait-secs == 0;
+                pin-length: Ui.entry-pin-length;
+                typed: Ui.entry-typed;
+                error: Ui.entry-error;
+                show-bio: Ui.entry-show-bio;
+                lit: Ui.lit;
+                path-cmds: Ui.path-cmds;
+                password <=> Ui.entry-password;
+                digit(d) => { Ui.entry-digit(d); }
+                delete => { Ui.entry-delete(); }
+                submit => { Ui.entry-submit(); }
+                bio => { Ui.entry-bio(); }
+                pattern-down(x, y) => { Ui.pattern-down(x, y); }
+                pattern-move(x, y) => { Ui.pattern-move(x, y); }
+                pattern-up => { Ui.pattern-up(); }
+            }
         }
         if Ui.entry-mode == "password" || (Ui.entry-mode == "pin" && Ui.entry-pin-length == 0): HorizontalLayout {
             alignment: center;
@@ -237,6 +257,7 @@ component AppLine inherits Rectangle {
             checked: root.app.locked;
             toggled(v) => {
                 root.flash = true;
+                if (v) { Ui.shield-pulse = true; }
                 Ui.app-toggled(root.app.id, v);
             }
         }
@@ -263,7 +284,10 @@ export component AppRow inherits VerticalLayout {
                 text: root.app.locked ? "Unlock all" : "Lock all";
                 font-size: 12px;
                 vertical-alignment: center;
-                clicked => { Ui.apps-set-all(!root.app.locked); }
+                clicked => {
+                    if (!root.app.locked) { Ui.shield-pulse = true; }
+                    Ui.apps-set-all(!root.app.locked);
+                }
             }
         }
     }
@@ -271,11 +295,35 @@ export component AppRow inherits VerticalLayout {
 }
 
 export component AppList inherits Rectangle {
-    if Ui.apps-loading: Text {
-        text: "Finding your apps…";
-        color: Theme.sub;
-        horizontal-alignment: center;
-        vertical-alignment: center;
+    // While apps load: placeholder rows that gently pulse, instead of blank text.
+    property <bool> bright;
+    Timer {
+        interval: 650ms;
+        running: Ui.apps-loading;
+        triggered => { root.bright = !root.bright; }
+    }
+    if Ui.apps-loading: Rectangle {
+        accessible-role: text;
+        accessible-label: "Finding your apps…";
+        VerticalLayout {
+            alignment: start;
+            padding: 10px;
+            spacing: 22px;
+            for w in [0.62, 0.48, 0.70, 0.55, 0.40, 0.66, 0.52]: HorizontalLayout {
+                spacing: 12px;
+                height: 38px;
+                opacity: root.bright ? 1 : 0.45;
+                animate opacity { duration: 650ms; easing: ease-in-out; }
+                Rectangle { width: 38px; height: 38px; border-radius: 10px; background: Theme.line; }
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 7px;
+                    horizontal-stretch: 1;
+                    Rectangle { width: 260px * w; height: 11px; border-radius: 5px; background: Theme.line; }
+                    Rectangle { width: 130px * w; height: 9px; border-radius: 4px; background: Theme.line; }
+                }
+            }
+        }
     }
     if !Ui.apps-loading && Ui.apps.length == 0: Text {
         text: "No apps found";

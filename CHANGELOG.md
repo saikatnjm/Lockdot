@@ -6,6 +6,12 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+- A wrong PIN, pattern or password shakes the entry, like a phone.
+- The shield on the status card gives a small bounce when you lock something.
+- Placeholder rows show while your apps are found, instead of blank text.
+- Tabs fade in when you switch.
+
 ## [0.3.0] - 2026-12-18
 
 ### Added

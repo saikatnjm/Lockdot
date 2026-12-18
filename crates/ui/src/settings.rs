@@ -300,6 +300,7 @@ fn entry_error(ui: &MainWindow, st: &St, msg: &str) {
     let g = ui.global::<Ui>();
     g.set_entry_error(true);
     g.set_entry_message(msg.into());
+    g.set_entry_shakes(g.get_entry_shakes() + 1);
 }
 
 fn submit(ui: &MainWindow, st: &St) {
@@ -625,7 +626,12 @@ fn load_apps(ui: &MainWindow, st: &St) {
     let weak = ui.as_weak();
     let st2 = Rc::downgrade(st);
     let (tx, rx) = std::sync::mpsc::channel();
+    // Tests only: hold the scan so the loading placeholder can be checked.
+    let slow = crate::system::sandbox() && std::env::var_os("LOCKDOT_TEST_SLOW_APPS").is_some();
     std::thread::spawn(move || {
+        if slow {
+            std::thread::sleep(Duration::from_millis(2500));
+        }
         let _ = tx.send(lockdot_core::apps::discover());
         let _ = slint::invoke_from_event_loop(move || {});
     });
@@ -1020,6 +1026,7 @@ fn wire(ui: &MainWindow, st: &St) {
                     let g = ui.global::<Ui>();
                     g.set_entry_message(msg.into());
                     g.set_entry_error(true);
+                    g.set_entry_shakes(g.get_entry_shakes() + 1);
                 }
             }));
         });

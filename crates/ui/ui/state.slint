@@ -136,6 +136,10 @@ export global Ui {
     callback detail-save();
     callback set-profile(string);
     callback lock-all();
+    // Bumped after a wrong PIN in the settings gate, to shake the entry.
+    in-out property <int> entry-shakes;
+    // Briefly true after locking, to bounce the shield on the status card.
+    in-out property <bool> shield-pulse;
     // Locked apps that are open and unlocked right now.
     in-out property <int> unlocked-count;
     // Flip every switch in a section (only the apps shown, if searching).
