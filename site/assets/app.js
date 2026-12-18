@@ -20,7 +20,7 @@
   }
   themeBtns.forEach(function (b) { b.addEventListener("click", function () { setTheme(b.dataset.t, true); }); });
 
-  /* ---------- download button follows the visitor's OS ---------- */
+  /* ---------- download buttons start the visitor's file directly ---------- */
   var ua = navigator.userAgent;
   var os = /Win/.test(ua) ? "Windows" : /Mac|iPhone|iPad/.test(ua) ? "macOS" : "Linux";
   var dl = $("#dlbtn span");
@@ -28,6 +28,31 @@
   var others = ["Linux", "Windows", "macOS"].filter(function (o) { return o !== os; });
   var oa = $('[data-o="a"]'), ob = $('[data-o="b"]');
   if (oa && ob) { oa.textContent = others[0]; ob.textContent = others[1]; }
+  var pick = {
+    Windows: /windows.*\.zip$/, macOS: /macos.*\.zip$/,
+    Linux: /\.deb$/, LinuxTar: /linux.*\.tar\.gz$/
+  };
+  function wire(files) {
+    function url(k) { var a = files.filter(function (f) { return pick[k].test(f.name); })[0]; return a && a.url; }
+    var mine = url(os);
+    if (mine) $$('a.btn[href$="/releases/latest"]').forEach(function (a) { a.href = mine; a.setAttribute("download", ""); });
+    [[oa, others[0]], [ob, others[1]]].forEach(function (p) { var u = p[0] && url(p[1]); if (u) p[0].href = u; });
+    var tar = url("LinuxTar"), other = $("p.other");
+    if (os === "Linux" && tar && other && !$("#dltar")) {
+      other.insertAdjacentHTML("beforeend", ' &middot; <a id="dltar" href="' + tar + '">Other Linux (.tar.gz)</a>');
+    }
+  }
+  try {
+    var cached = JSON.parse(sessionStorage.getItem("lockdot-dl") || "null");
+    if (cached) wire(cached);
+    else fetch("https://api.github.com/repos/saikatnjm/Lockdot/releases/latest")
+      .then(function (r) { return r.ok ? r.json() : Promise.reject(); })
+      .then(function (j) {
+        var files = (j.assets || []).map(function (a) { return { name: a.name, url: a.browser_download_url }; });
+        sessionStorage.setItem("lockdot-dl", JSON.stringify(files));
+        wire(files);
+      })["catch"](function () {});
+  } catch (e) {}
 
   /* ---------- reveal on scroll ---------- */
   if ("IntersectionObserver" in window && !calm) {
