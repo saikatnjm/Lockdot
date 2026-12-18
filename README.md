@@ -18,7 +18,8 @@ Website: https://saikatnjm.github.io/Lockdot/
 - Re-lock when the app closes, after X minutes, or when the screen locks or the computer sleeps. Option to close the app instead of freezing it.
 - Profiles: Personal, Work and Guest (Guest locks every app you chose in any profile, for lending your computer). Switch from the tray.
 - Schedules: lock some apps only at certain times.
-- Lock all now: tray or `lockdot lock-all` (bind it to a keyboard shortcut).
+- Lock all / Unlock all: one click per section of the app list.
+- Lock again: tray or `lockdot lock-all` (bind it to a keyboard shortcut) re-locks apps you unlocked.
 - Wrong-attempt protection: after 5 wrong tries a waiting period that doubles each time, plus an optional intruder photo from the webcam (stays on your computer).
 - Lock the locker: settings, pausing, switching to a less protective profile and quitting all need your PIN.
 - Protection health: clear on/off status. If the engine is killed, the next start warns "Protection stopped unexpectedly".
@@ -50,7 +51,7 @@ The engine then starts in the background and runs at every login.
 | Command | What it does |
 |---|---|
 | `lockdot` | Open the app and settings |
-| `lockdot lock-all` | Lock everything right now |
+| `lockdot lock-all` | Lock unlocked apps again right now |
 | `lockdot status` | Show whether protection is on |
 | `lockdotd` | The engine (started for you) |
 | `lockdot --version` | Show the version |

@@ -256,7 +256,16 @@ export component AppRow inherits VerticalLayout {
         padding-bottom: 6px;
         spacing: 10px;
         if !root.first-group: Divider { }
-        SectionTitle { text: root.app.header; accessible-role: text; }
+        HorizontalLayout {
+            SectionTitle { text: root.app.header; accessible-role: text; vertical-alignment: center; }
+            Rectangle { horizontal-stretch: 1; }
+            LinkText {
+                text: root.app.locked ? "Unlock all" : "Lock all";
+                font-size: 12px;
+                vertical-alignment: center;
+                clicked => { Ui.apps-set-all(!root.app.locked); }
+            }
+        }
     }
     AppLine { app: root.app; }
 }

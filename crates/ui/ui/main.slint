@@ -35,14 +35,16 @@ component StatusCard inherits Rectangle {
             Text { text: Ui.status-title; color: root.fg; font-size: 17px; font-weight: 700; wrap: word-wrap; }
             Text { text: Ui.status-detail; color: root.fg.with-alpha(0.85); font-size: 12px; wrap: word-wrap; }
         }
-        Rectangle {
+        // On "Protection is on" the button only shows while a locked app is
+        // open and unlocked, so it always does something you can see.
+        if Ui.status-kind != 0 || Ui.unlocked-count > 0: Rectangle {
             y: (parent.height - self.height) / 2;
             height: 36px;
             width: lbl.preferred-width + 24px;
             border-radius: 18px;
             background: sta.has-hover ? root.fg.with-alpha(0.25) : root.fg.with-alpha(0.16);
             lbl := Text {
-                text: Ui.status-kind == 0 ? "Lock all now" : Ui.status-kind == 1 ? "Resume" : "Turn on";
+                text: Ui.status-kind == 0 ? "Lock again" : Ui.status-kind == 1 ? "Resume" : "Turn on";
                 color: root.fg;
                 font-size: 13px;
                 font-weight: 700;
@@ -346,7 +348,7 @@ component SecurityTab inherits ScrollView {
         Card {
             Row {
                 title: "Keyboard shortcut";
-                subtitle: Ui.is-linux ? "Ctrl+Alt+K locks every app at once (GNOME). Other desktops: run \"lockdot lock-all\"." : "Make a shortcut that runs: lockdot lock-all";
+                subtitle: Ui.is-linux ? "Ctrl+Alt+K locks your unlocked apps again (GNOME). Other desktops: run \"lockdot lock-all\"." : "Make a shortcut that runs: lockdot lock-all";
                 has-icon: true;
                 icon: @image-url("icons/bolt.svg");
                 if Ui.is-linux: Button {
@@ -603,6 +605,9 @@ component Sheet inherits Rectangle {
                     height: 34px;
                     border-radius: 17px;
                     background: cta.has-hover ? Theme.hover : Theme.card2;
+                    accessible-role: button;
+                    accessible-label: "Close";
+                    accessible-action-default => { root.close(); }
                     Icon { source: @image-url("icons/close.svg"); width: 16px; height: 16px; tint: Theme.text; }
                     cta := TouchArea { mouse-cursor: pointer; clicked => { root.close(); } }
                 }

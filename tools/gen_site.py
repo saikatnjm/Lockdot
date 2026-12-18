@@ -33,7 +33,7 @@ LOCKDOT = [
     ("Intruder photo", "Webcam photo after wrong tries, kept on your computer"),
     ("Decoy screen", "Optional fake \"not responding\" box; press and hold its title to unlock"),
     ("Profiles", "Personal, Work, Guest (Guest locks everything)"),
-    ("Lock all now", "One click or keyboard shortcut"),
+    ("Lock all / Unlock all", "One click for a whole list; a shortcut locks open apps again"),
     ("Forgot PIN", "Recovery code from setup, right on the lock screen"),
     ("Account / ads / tracking", "None. Works fully offline"),
     ("Size", "6 to 13 MB download, about 5 MB memory for the engine"),
@@ -193,7 +193,7 @@ page("app-lock-for-ubuntu", "App Lock for Ubuntu: Lock Apps with a PIN | Lockdot
                                   "Open <b>Lockdot</b> from your app menu, set a PIN and tick the apps to lock.")),
       ("Ubuntu notes", bullets("The tray icon uses AppIndicator, which Ubuntu turns on by default.",
                                "Fingerprint unlock works with any reader set up in Settings, Users (fprintd).",
-                               "Ctrl+Alt+K locks every app at once (Lockdot can add the GNOME shortcut for you).",
+                               "Ctrl+Alt+K locks your unlocked apps again at once (Lockdot can add the GNOME shortcut for you).",
                                "Optional strict mode blocks locked apps before they start: <code>sudo lockdot-helper install</code>.")),
       ("Everything included, free", table(LOCKDOT))],
      COMMON_FAQ, crumb="Platforms", keywords=["app lock ubuntu", "lock application ubuntu", "password protect app ubuntu"])

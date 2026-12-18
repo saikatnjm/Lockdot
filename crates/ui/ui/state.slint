@@ -136,6 +136,10 @@ export global Ui {
     callback detail-save();
     callback set-profile(string);
     callback lock-all();
+    // Locked apps that are open and unlocked right now.
+    in-out property <int> unlocked-count;
+    // Flip every switch in a section (only the apps shown, if searching).
+    callback apps-set-all(bool);
     callback setting-bool(string, bool);
     callback setting-int(string, int);
     callback set-theme(int);

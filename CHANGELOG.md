@@ -8,13 +8,15 @@ All notable changes are listed here. The format follows
 
 ### Added
 - Check for updates in About: see what's new, then update only if you want to. Go back to any earlier version from All versions. Downloads are checked against GitHub's SHA-256 before anything changes.
-- The app list is split into Locked and Not locked sections.
+- The app list is split into Locked and Not locked sections, each with Lock all / Unlock all (only the apps shown when you search).
 - Small animations: a lock badge pops onto an app when you lock it, and the lock screen shows an "unlocked" moment.
 
 ### Fixed
 - Opening Lockdot again brings the open window forward instead of opening a second one.
 - The dock and taskbar now show Lockdot's own icon (Linux app ID, macOS app icon).
 - Website, Source code and Report a problem in About now open.
+- "Lock all now" did nothing visible when no locked app was open. It is now "Lock again", shows only when a locked app is open and unlocked, and names what it locked.
+- The close button on sheets now has a screen-reader label.
 - The search box text was hard to read when the desktop uses dark mode.
 - "System" theme now follows the desktop's dark or light setting reliably.
 

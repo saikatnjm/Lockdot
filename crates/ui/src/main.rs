@@ -1,7 +1,7 @@
 //! `lockdot` — the Lockdot app: setup, settings and the lock screen.
 //!
 //!   lockdot              open Lockdot (setup on first run)
-//!   lockdot lock-all     lock every open locked app now
+//!   lockdot lock-all     lock unlocked apps again right now
 //!   lockdot status       show protection status
 //!   lockdot quit         stop protection (asks for your PIN)
 //!   lockdot prompt <id>  (used by the engine) show the lock screen
@@ -93,7 +93,7 @@ fn main() {
         }
         "--help" | "-h" | "help" => {
             println!(
-                "Lockdot {} — phone-style app lock\n\n  lockdot              open Lockdot\n  lockdot lock-all     lock every open locked app now\n  lockdot resume       turn protection back on after a pause\n  lockdot status       show protection status\n  lockdot quit         stop protection (asks for your PIN)\n  lockdot --version    version and credits",
+                "Lockdot {} — phone-style app lock\n\n  lockdot              open Lockdot\n  lockdot lock-all     lock unlocked apps again right now\n  lockdot resume       turn protection back on after a pause\n  lockdot status       show protection status\n  lockdot quit         stop protection (asks for your PIN)\n  lockdot --version    version and credits",
                 lockdot_core::VERSION
             );
             Ok(())

@@ -381,10 +381,17 @@ key Return
 wait 600
 expect Fake App now has its own PIN
 shot 02-own-pin
+tap Unlock all
+wait 400
+expect Unlocked 1 app
+expect Lock all
+absent Unlock all
+shot 03-unlock-all
 """)
         check("app detail: set its own PIN", code == 0, out)
         cfg = open(os.path.join(sb.env["LOCKDOT_CONFIG_DIR"], "config.toml")).read()
         check("own PIN saved in config", "[apps.lock]" in cfg and 'lock_type = "pin"' in cfg.split("[apps.lock]")[-1], cfg[-400:])
+        check("Unlock all cleared the Personal list", 'name = "Personal"\nicon = "home"\nlock_everything = false\napps = []' in cfg, cfg[:600])
     finally:
         sb.close()
 

@@ -760,10 +760,14 @@ fn refresh_status(ui: &MainWindow, st: &St) {
         Some(s) => {
             g.set_status_kind(0);
             g.set_status_title("Protection is on".into());
-            let extra = if s.waiting.is_empty() { String::new() } else { format!(" · {} waiting", s.waiting.len()) };
+            let mut extra = if s.waiting.is_empty() { String::new() } else { format!(" · {} waiting", s.waiting.len()) };
+            if !s.unlocked.is_empty() {
+                extra.push_str(&format!(" · {} open", s.unlocked.join(", ")));
+            }
             g.set_status_detail(format!("{apps}{extra}").into());
         }
     }
+    g.set_unlocked_count(status.as_ref().filter(|s| s.paused_secs == 0).map_or(0, |s| s.unlocked.len() as i32));
     g.set_tamper(status.as_ref().and_then(|s| s.tamper_warning.clone()).unwrap_or_default().into());
     g.set_bio_name(status.as_ref().and_then(|s| s.biometric.clone()).unwrap_or_default().into());
     g.set_helper_active(status.as_ref().is_some_and(|s| s.helper_active));
@@ -1126,11 +1130,36 @@ fn wire(ui: &MainWindow, st: &St) {
         do_profile(&ui, st, &name);
     });
     cb!(on_lock_all, |ui, st| {
+        let open = st.borrow().status.as_ref().map(|s| s.unlocked.clone()).unwrap_or_default();
         match ipc::request(&Request::LockAll) {
-            Ok(_) => toast(&ui, st, "All open locked apps are locked again"),
+            Ok(_) if open.is_empty() => toast(&ui, st, "Nothing to lock: no locked app is open and unlocked"),
+            Ok(_) => toast(&ui, st, &format!("Locked again: {}. They'll ask for your PIN.", open.join(", "))),
             Err(_) => toast(&ui, st, "Lockdot engine is not running"),
         }
         refresh_status(&ui, st);
+    });
+    cb!(on_apps_set_all, |ui, st, on: bool| {
+        let apps = ui.global::<Ui>().get_apps();
+        let ids: Vec<String> = (0..apps.row_count())
+            .filter_map(|i| apps.row_data(i))
+            .filter(|a| a.locked != on)
+            .map(|a| a.id.to_string())
+            .collect();
+        let mut n = 0;
+        for id in &ids {
+            if let Some(rule) = find_rule(st, id) {
+                st.borrow_mut().cfg.set_app_locked(rule, on);
+                n += 1;
+            }
+        }
+        if n == 0 {
+            return;
+        }
+        save(&ui, st);
+        rebuild_apps(&ui, st);
+        refresh_status(&ui, st);
+        let what = if n == 1 { "1 app".to_string() } else { format!("{n} apps") };
+        toast(&ui, st, &if on { format!("Locked {what}") } else { format!("Unlocked {what}") });
     });
     cb!(on_setting_bool, |ui, st, key: SharedString, v: bool| {
         {

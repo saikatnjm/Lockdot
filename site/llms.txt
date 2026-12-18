@@ -13,7 +13,7 @@
 - Intruder photo: Webcam photo after wrong tries, kept on your computer
 - Decoy screen: Optional fake "not responding" box; press and hold its title to unlock
 - Profiles: Personal, Work, Guest (Guest locks everything)
-- Lock all now: One click or keyboard shortcut
+- Lock all / Unlock all: One click for a whole list; a shortcut locks open apps again
 - Forgot PIN: Recovery code from setup, right on the lock screen
 - Account / ads / tracking: None. Works fully offline
 - Size: 6 to 13 MB download, about 5 MB memory for the engine
