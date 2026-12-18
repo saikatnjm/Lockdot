@@ -1,7 +1,7 @@
 // First-run wizard and the PIN gate.
 import { Theme } from "theme.slint";
 import { Ui, AppItem } from "state.slint";
-import { Icon, Button, Card, Toggle, AppIcon, LinkText, Divider } from "widgets.slint";
+import { Icon, Button, Card, Toggle, AppIcon, LinkText, Divider, SectionTitle } from "widgets.slint";
 import { SecretEntry } from "secret.slint";
 import { LineEdit, ListView, Palette } from "std-widgets.slint";
 
@@ -161,11 +161,19 @@ export component EntryPanel inherits FocusScope {
     }
 }
 
-export component AppRow inherits Rectangle {
+component AppLine inherits Rectangle {
     in property <AppItem> app;
+    // Brief highlight after the switch is flipped, before the row moves group.
+    property <bool> flash;
     height: 60px;
-    background: ta.has-hover ? Theme.hover : transparent;
+    background: root.flash ? (root.app.locked ? Theme.accent-soft : Theme.hover) : ta.has-hover ? Theme.hover : transparent;
+    animate background { duration: 220ms; easing: ease-out; }
     border-radius: 12px;
+    Timer {
+        interval: 650ms;
+        running: root.flash;
+        triggered => { root.flash = false; }
+    }
     ta := TouchArea {
         mouse-cursor: pointer;
         clicked => { Ui.open-detail(root.app.id); }
@@ -174,13 +182,37 @@ export component AppRow inherits Rectangle {
         padding-left: 10px;
         padding-right: 10px;
         spacing: 12px;
-        AppIcon {
+        Rectangle {
+            width: 38px;
+            height: 38px;
             y: (parent.height - self.height) / 2;
-            icon: root.app.icon;
-            has-icon: root.app.has-icon;
-            letter: root.app.letter;
-            tint: root.app.tint;
-            size: 38px;
+            AppIcon {
+                icon: root.app.icon;
+                has-icon: root.app.has-icon;
+                letter: root.app.letter;
+                tint: root.app.tint;
+                size: 38px;
+            }
+            // Lock badge: pops in with a small overshoot when the app is locked.
+            Rectangle {
+                property <length> s: root.app.locked ? 18px : 0px;
+                animate s { duration: 340ms; easing: cubic-bezier(0.34, 1.56, 0.64, 1); }
+                x: parent.width - 13px - self.s / 2;
+                y: parent.height - 13px - self.s / 2;
+                width: self.s;
+                height: self.s;
+                border-radius: self.s / 2;
+                background: Theme.accent;
+                border-width: self.s > 1px ? 2px : 0px;
+                border-color: Theme.card;
+                clip: true;
+                Icon {
+                    source: @image-url("icons/lock.svg");
+                    tint: Theme.on-accent;
+                    width: parent.s * 0.55;
+                    height: parent.s * 0.55;
+                }
+            }
         }
         VerticalLayout {
             alignment: center;
@@ -203,9 +235,30 @@ export component AppRow inherits Rectangle {
         Toggle {
             y: (parent.height - self.height) / 2;
             checked: root.app.locked;
-            toggled(v) => { Ui.app-toggled(root.app.id, v); }
+            toggled(v) => {
+                root.flash = true;
+                Ui.app-toggled(root.app.id, v);
+            }
         }
     }
+}
+
+// One app, with a group header above it when it starts the Locked or
+// Not locked section (like a phone's permission lists).
+export component AppRow inherits VerticalLayout {
+    in property <AppItem> app;
+    // The first group sits at the top; only the second one gets a divider above it.
+    property <bool> first-group: root.app.header != "" && (root.app.locked || !Ui.apps[0].locked);
+    if root.app.header != "": VerticalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        padding-top: root.first-group ? 8px : 14px;
+        padding-bottom: 6px;
+        spacing: 10px;
+        if !root.first-group: Divider { }
+        SectionTitle { text: root.app.header; accessible-role: text; }
+    }
+    AppLine { app: root.app; }
 }
 
 export component AppList inherits Rectangle {

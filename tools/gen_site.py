@@ -53,12 +53,13 @@ def faq_html(faq):
 
 PAGES = []
 
-def page(slug, title, desc, h1, lead, sections, faq=(), crumb=None, keywords=(), lang="en", cta="Download free"):
-    PAGES.append(dict(slug=slug, title=title, desc=desc, h1=h1, lead=lead, lang=lang, cta=cta,
+def page(slug, title, desc, h1, lead, sections, faq=(), crumb=None, keywords=(), lang="en", cta="Download free",
+         qa="Questions", more="More", name=""):
+    PAGES.append(dict(slug=slug, title=title, desc=desc, h1=h1, lead=lead, lang=lang, cta=cta, qa=qa, more=more, name=name,
                       sections=sections, faq=list(faq), crumb=crumb, keywords=list(keywords)))
 
 def steps(*items):
-    return "<ol class=\"steps\">" + "".join(f"<li>{s}</li>" for s in items) + "</ol>"
+    return "<ol class=\"steps\">" + "".join(f"<li><span>{s}</span></li>" for s in items) + "</ol>"
 
 def bullets(*items):
     return "<ul>" + "".join(f"<li>{s}</li>" for s in items) + "</ul>"
@@ -139,6 +140,51 @@ page("guest-mode-shared-computer", "Guest Mode for a Shared Computer: Lock Every
       ("Lock games on school nights", "<p>Give any app a schedule, for example lock games on weekdays 18:00 to 08:00. Outside that window it opens freely.</p>")],
      COMMON_FAQ, crumb="Guides", keywords=["guest mode laptop", "lock apps for kids pc", "shared computer privacy"])
 
+# ---------------------------------------------------------------- install / update / uninstall
+REL = "https://github.com/saikatnjm/Lockdot/releases"
+page("install", "Install, Update or Uninstall Lockdot (Windows, Mac, Linux) | Lockdot",
+     "How to install Lockdot on Windows, macOS and Linux, update it when you choose, go back to an older version, and remove it completely.",
+     "Install, update, uninstall.", "Everything in one place. Updates are always your choice: Lockdot never updates itself without asking.",
+     [("Install", "<h3>Linux: Ubuntu, Debian, Mint</h3>" + steps(
+          f'Download <b>lockdot_&lt;version&gt;_amd64.deb</b> from the <a href="{REL}/latest">latest release</a>.',
+          "Open it with your software centre, or run <code>sudo apt install ./lockdot_*.deb</code>.",
+          "Open <b>Lockdot</b> from your app menu and set a PIN.")
+       + "<h3>Linux: any distro (Fedora, Arch, openSUSE…)</h3>" + steps(
+          "Download <b>lockdot-&lt;version&gt;-linux-x86_64.tar.gz</b> and unpack it.",
+          "In the folder, run <code>./install.sh</code>. No root needed: it installs to <code>~/.local/bin</code> and starts the engine at login.",
+          "Open <b>Lockdot</b> from your app menu.")
+       + "<h3>Windows 10 and 11</h3>" + steps(
+          "Download <b>lockdot-&lt;version&gt;-windows-x86_64.zip</b> and unzip it.",
+          "Right-click <b>install.ps1</b>, then <b>Run with PowerShell</b>. No admin rights needed.",
+          "Open <b>Lockdot</b> from the Start menu.")
+       + "<h3>macOS 11 and newer</h3>" + steps(
+          "Download <b>lockdot-&lt;version&gt;-macos-universal.zip</b> and unzip it.",
+          "Drag <b>Lockdot.app</b> into Applications.",
+          "The first time, right-click it and choose <b>Open</b> (the app is not notarised yet).")),
+      ("Update, when you want to", steps(
+          "Open Lockdot, go to <b>About</b>, tap <b>Check now</b>.",
+          "If a new version is out, you see what's new in it. Nothing changes yet.",
+          "Tap <b>Update now</b> if you want it. Your PIN, settings and locked apps stay as they are.")
+       + "<p>On a Linux install from the tar.gz, Lockdot downloads the update, checks it against GitHub's SHA-256 checksum, and restarts itself. "
+         "On the .deb, Windows and macOS it opens the download page, and you install the new version the same way as above.</p>"
+         "<p>Lockdot only goes online when you tap <b>Check now</b>. There is no background update check.</p>"),
+      ("Go back to an older version", steps(
+          "In <b>About</b>, tap <b>All versions</b>.",
+          "Read what changed in each version and tap <b>Go back</b> on the one you want.",
+          f'Or download any version by hand from the <a href="{REL}">releases page</a> and install it as above.')),
+      ("Uninstall", "<h3>Linux (.deb)</h3><p><code>sudo apt remove lockdot</code></p>"
+       "<h3>Linux (tar.gz)</h3><p>Run <code>./uninstall.sh</code> from the unpacked folder. Add <code>--purge</code> to also delete your settings. "
+       "If you turned on strict mode, first run <code>sudo lockdot-helper uninstall</code>.</p>"
+       "<h3>Windows</h3><p>Right-click <b>uninstall.ps1</b> in the unzipped folder, then <b>Run with PowerShell</b>. "
+       "Settings stay in <code>%APPDATA%\\lockdot</code>; delete that folder to remove them too.</p>"
+       "<h3>macOS</h3><p>Quit Lockdot, drag <b>Lockdot.app</b> to the Bin, and delete "
+       "<code>~/Library/LaunchAgents/io.github.saikatnjm.lockdotd.plist</code>. Settings are in <code>~/Library/Application Support/lockdot</code>.</p>"
+       "<p>To stop protection without removing anything, open Lockdot, go to Security and tap <b>Quit Lockdot</b> (it asks for your PIN).</p>")],
+     [("Does Lockdot update itself?", "No. It checks only when you tap Check now, shows what's new, and installs only if you choose to."),
+      ("Can I go back to an older version?", "Yes. About, All versions, then Go back. Or download any version from GitHub Releases."),
+      ("Do I lose my settings when I update or uninstall?", "Updates keep everything. Uninstalling keeps your settings unless you delete the settings folder (or use --purge on Linux).")],
+     crumb="Guides", keywords=["install lockdot", "uninstall app lock", "update lockdot"])
+
 # ---------------------------------------------------------------- more keywords
 page("app-lock-for-ubuntu", "App Lock for Ubuntu: Lock Apps with a PIN | Lockdot",
      "Lock apps on Ubuntu with a PIN, pattern, password or fingerprint. Free .deb, works on GNOME (X11 and Wayland). Open source, offline.",
@@ -167,7 +213,7 @@ page("open-source-app-locker", "Open Source App Locker for Desktop (GPL-3.0) | L
      "Lockdot is a fully open-source app locker for Linux, Windows and macOS, written in Rust. Read the code, build it yourself, no telemetry.",
      "An open-source app locker.", "Every line is public under GPL-3.0. Read it, build it, audit it. No telemetry, no account, no ads.",
      [("Why open source matters for a lock", bullets("You can check that your PIN is only stored as a salted Argon2id hash.",
-                                                     "You can confirm it never connects to the internet.",
+                                                     "You can confirm it never goes online on its own: only when you tap Check for updates.",
                                                      "Anyone can fix bugs or port it. Nobody can lock features behind a paywall later.")),
       ("Built in Rust", bullets("A small engine (about 5 MB of memory) watches for locked apps and pauses them.",
                                 "The interface uses Slint with software rendering, so it stays light.",
@@ -205,7 +251,98 @@ page("app-lock-bangla", "কম্পিউটারে অ্যাপ লক: 
                                      "<b>ডিকয় স্ক্রিন:</b> লক করা অ্যাপ প্রথমে ভুয়া \"not responding\" বক্স দেখায়।",
                                      "<b>অফলাইন:</b> কোনো অ্যাকাউন্ট, বিজ্ঞাপন বা ট্র্যাকিং নেই।")),
       ("Windows, Mac ও Linux", '<div class="rel"><a href="app-lock-for-windows.html">Windows</a><a href="app-lock-for-mac.html">macOS</a><a href="app-lock-for-linux.html">Linux</a><a href="app-lock-for-ubuntu.html">Ubuntu</a></div>')],
-     BN_FAQ, crumb=None, keywords=["কম্পিউটারে অ্যাপ লক", "পিসিতে অ্যাপ লক", "app lock bangla"], lang="bn", cta="ফ্রি ডাউনলোড")
+     BN_FAQ, crumb=None, keywords=["কম্পিউটারে অ্যাপ লক", "পিসিতে অ্যাপ লক", "app lock bangla"], lang="bn", cta="ফ্রি ডাউনলোড",
+     qa="প্রশ্ন ও উত্তর", more="অন্য ভাষায়", name="বাংলা")
+
+# Local-language landing pages. Facts match LOCKDOT; no claim of "encryption".
+LANGS = [
+ dict(code="es", slug="bloquear-aplicaciones-con-contrasena", name="Español",
+  title="Bloquear aplicaciones con contraseña en PC: gratis, Windows, Mac y Linux | Lockdot",
+  desc="Bloquea cualquier aplicación del ordenador con PIN, patrón, contraseña o huella, como en el móvil. Hecho en Rust, gratis, de código abierto y muy ligero.",
+  h1="Bloquea cualquier aplicación del ordenador.", cta="Descargar gratis",
+  lead="Como el bloqueo de apps del móvil, pero en tu PC. PIN, patrón, contraseña o huella. Hecho en Rust, gratis y sin conexión.",
+  how="Cómo funciona", steps=["Descarga Lockdot y ábrelo.", "Elige un PIN, un patrón o una contraseña, y guarda el código de recuperación.", "Marca las apps que quieres proteger. Cuando alguien abra una, Lockdot pedirá tu PIN."],
+  why="Por qué Lockdot", whys=["<b>Hecho en Rust:</b> un lenguaje con seguridad de memoria, sin la clase de fallos que suelen aprovechar los atacantes.", "<b>Tu PIN nunca se guarda:</b> solo se guarda un hash Argon2id con sal, el estándar actual para contraseñas.", "<b>Muy ligero:</b> unos 5 MB de memoria para el motor y una descarga de 6 a 13 MB.", "<b>Código abierto (GPL-3.0):</b> cualquiera puede revisar el código.", "<b>Sin conexión:</b> sin cuenta, sin nube, sin anuncios, sin rastreo."],
+  feat="Todo incluido, gratis", feats=["Un método de desbloqueo distinto para cada app", "Bloqueo por horario, por ejemplo los juegos entre semana", "Modo invitado: bloquea todo con un clic", "Foto del intruso tras varios intentos fallidos", "Pantalla señuelo de \"no responde\"", "Windows Hello, Touch ID y lector de huellas en Linux"],
+  qa="Preguntas frecuentes", more="Otros idiomas",
+  faq=[("¿Lockdot es gratis?", "Sí, completamente. Es código abierto (GPL-3.0): sin pruebas, anuncios ni cuentas."), ("¿Envía mis datos a internet?", "No. Nunca se conecta por su cuenta; solo cuando pulsas Buscar actualizaciones."), ("¿Y si olvido el PIN?", "Usa el código de recuperación que te dio la instalación, en la propia pantalla de bloqueo."), ("¿En qué sistemas funciona?", "Windows 10 y 11, macOS 11 o posterior, y Linux (Ubuntu, Fedora, Debian, Arch y más).")]),
+ dict(code="pt", slug="bloquear-aplicativos-com-senha", name="Português",
+  title="Bloquear aplicativos com senha no PC: grátis para Windows, Mac e Linux | Lockdot",
+  desc="Bloqueie qualquer aplicativo do computador com PIN, padrão, senha ou digital, como no celular. Feito em Rust, grátis, de código aberto e muito leve.",
+  h1="Bloqueie qualquer aplicativo do computador.", cta="Baixar grátis",
+  lead="Igual ao bloqueio de apps do celular, só que no PC. PIN, padrão, senha ou digital. Feito em Rust, grátis e offline.",
+  how="Como funciona", steps=["Baixe o Lockdot e abra.", "Escolha um PIN, padrão ou senha e guarde o código de recuperação.", "Marque os apps que quer proteger. Quando alguém abrir um deles, o Lockdot pede o seu PIN."],
+  why="Por que o Lockdot", whys=["<b>Feito em Rust:</b> uma linguagem com segurança de memória, sem a classe de falhas que atacantes costumam explorar.", "<b>Seu PIN nunca é guardado:</b> só fica um hash Argon2id com sal, o padrão atual para senhas.", "<b>Muito leve:</b> cerca de 5 MB de memória para o motor e download de 6 a 13 MB.", "<b>Código aberto (GPL-3.0):</b> qualquer pessoa pode conferir o código.", "<b>Offline:</b> sem conta, sem nuvem, sem anúncios, sem rastreamento."],
+  feat="Tudo incluído, grátis", feats=["Um método de desbloqueio diferente para cada app", "Bloqueio por horário, por exemplo jogos em dias de aula", "Modo convidado: bloqueia tudo com um clique", "Foto do intruso após tentativas erradas", "Tela falsa de \"não está respondendo\"", "Windows Hello, Touch ID e leitor de digital no Linux"],
+  qa="Perguntas frequentes", more="Outros idiomas",
+  faq=[("O Lockdot é grátis?", "Sim, totalmente. É código aberto (GPL-3.0): sem teste, anúncios ou conta."), ("Ele envia meus dados para a internet?", "Não. Ele nunca se conecta sozinho; só quando você toca em Procurar atualizações."), ("E se eu esquecer o PIN?", "Use o código de recuperação da instalação, na própria tela de bloqueio."), ("Em quais sistemas funciona?", "Windows 10 e 11, macOS 11 ou mais novo e Linux (Ubuntu, Fedora, Debian, Arch e outros).")]),
+ dict(code="zh-CN", slug="diannao-ruanjian-suo", name="简体中文",
+  title="电脑软件加锁：免费给 Windows、Mac、Linux 应用设置密码 | Lockdot",
+  desc="像手机应用锁一样，用 PIN、图案、密码或指纹锁住电脑上的任何软件。Rust 编写，免费开源，极其轻量，完全离线。",
+  h1="给电脑上的任何软件加锁。", cta="免费下载",
+  lead="手机上的应用锁，现在用在电脑上。PIN、图案、密码或指纹解锁。Rust 编写，免费，离线可用。",
+  how="使用方法", steps=["下载并打开 Lockdot。", "选择 PIN、图案或密码，并保存恢复码。", "勾选要保护的软件。有人打开时，Lockdot 会要求输入你的 PIN。"],
+  why="为什么选择 Lockdot", whys=["<b>Rust 编写：</b>内存安全的语言，从根本上避免攻击者常利用的一类漏洞。", "<b>从不保存你的 PIN：</b>只保存加盐的 Argon2id 哈希，这是当前的密码存储标准。", "<b>极其轻量：</b>后台引擎约占 5 MB 内存，下载仅 6–13 MB。", "<b>开源（GPL-3.0）：</b>任何人都可以审查代码。", "<b>完全离线：</b>无需账号，没有云端、广告或追踪。"],
+  feat="全部功能，永久免费", feats=["每个软件可设置不同的解锁方式", "按时间段加锁，例如上学日锁住游戏", "访客模式：一键锁住全部软件", "多次输错后拍下入侵者照片", "伪装成“未响应”的诱饵界面", "支持 Windows Hello、Touch ID 和 Linux 指纹"],
+  qa="常见问题", more="其他语言",
+  faq=[("Lockdot 免费吗？", "完全免费。它以 GPL-3.0 开源，没有试用期、广告或账号。"), ("会把我的数据传到网上吗？", "不会。它从不自行联网，只有在你点击“检查更新”时才会访问 GitHub。"), ("忘记 PIN 怎么办？", "在锁屏界面输入安装时得到的恢复码即可重设。"), ("支持哪些系统？", "Windows 10/11、macOS 11 及以上，以及 Linux（Ubuntu、Fedora、Debian、Arch 等）。")]),
+ dict(code="ru", slug="parol-na-programmu", name="Русский",
+  title="Пароль на программу: бесплатная блокировка приложений Windows, Mac, Linux | Lockdot",
+  desc="Поставьте PIN, графический ключ, пароль или отпечаток на любую программу компьютера, как на телефоне. Написано на Rust, бесплатно, с открытым кодом, очень легкое.",
+  h1="Пароль на любую программу.", cta="Скачать бесплатно",
+  lead="Блокировка приложений как на телефоне, но на компьютере. PIN, графический ключ, пароль или отпечаток. Написано на Rust, бесплатно и без интернета.",
+  how="Как это работает", steps=["Скачайте и откройте Lockdot.", "Выберите PIN, графический ключ или пароль и сохраните код восстановления.", "Отметьте программы, которые нужно защитить. Когда кто-то откроет одну из них, Lockdot попросит ваш PIN."],
+  why="Почему Lockdot", whys=["<b>Написано на Rust:</b> язык с безопасной работой с памятью, без целого класса уязвимостей, которыми обычно пользуются атакующие.", "<b>PIN нигде не хранится:</b> хранится только соленый хеш Argon2id, современный стандарт для паролей.", "<b>Очень легкое:</b> около 5 МБ памяти для движка и загрузка 6–13 МБ.", "<b>Открытый код (GPL-3.0):</b> код может проверить любой.", "<b>Без интернета:</b> без аккаунта, облака, рекламы и слежки."],
+  feat="Все включено, бесплатно", feats=["Свой способ разблокировки для каждой программы", "Блокировка по расписанию, например игр в будни", "Гостевой режим: заблокировать все одним нажатием", "Фото злоумышленника после неверных попыток", "Экран-приманка «не отвечает»", "Windows Hello, Touch ID и сканер отпечатков в Linux"],
+  qa="Частые вопросы", more="Другие языки",
+  faq=[("Lockdot бесплатный?", "Да, полностью. Открытый код (GPL-3.0): без пробного периода, рекламы и аккаунта."), ("Отправляет ли он мои данные в интернет?", "Нет. Он никогда не выходит в сеть сам, только когда вы нажимаете «Проверить обновления»."), ("Что если я забуду PIN?", "Введите код восстановления, полученный при установке, прямо на экране блокировки."), ("На каких системах работает?", "Windows 10 и 11, macOS 11 и новее, Linux (Ubuntu, Fedora, Debian, Arch и другие).")]),
+ dict(code="de", slug="programme-mit-passwort-sperren", name="Deutsch",
+  title="Programme mit Passwort sperren: kostenlos für Windows, Mac, Linux | Lockdot",
+  desc="Sperre jedes Programm am Computer mit PIN, Muster, Passwort oder Fingerabdruck, wie am Handy. In Rust geschrieben, kostenlos, Open Source und sehr leicht.",
+  h1="Jedes Programm mit Passwort sperren.", cta="Kostenlos herunterladen",
+  lead="Die App-Sperre vom Handy, jetzt am Computer. PIN, Muster, Passwort oder Fingerabdruck. In Rust geschrieben, kostenlos und offline.",
+  how="So funktioniert es", steps=["Lade Lockdot herunter und öffne es.", "Wähle PIN, Muster oder Passwort und speichere den Wiederherstellungscode.", "Hake die Programme an, die du schützen willst. Öffnet jemand eines, fragt Lockdot nach deiner PIN."],
+  why="Warum Lockdot", whys=["<b>In Rust geschrieben:</b> eine speichersichere Sprache, ohne die Fehlerklasse, die Angreifer am häufigsten ausnutzen.", "<b>Deine PIN wird nie gespeichert:</b> nur ein gesalzener Argon2id-Hash, der heutige Standard für Passwörter.", "<b>Sehr leicht:</b> etwa 5 MB Arbeitsspeicher für die Engine, 6–13 MB Download.", "<b>Open Source (GPL-3.0):</b> jeder kann den Code prüfen.", "<b>Offline:</b> kein Konto, keine Cloud, keine Werbung, kein Tracking."],
+  feat="Alles inklusive, kostenlos", feats=["Eigene Entsperrmethode pro Programm", "Sperre nach Zeitplan, z. B. Spiele an Schultagen", "Gastmodus: alles mit einem Klick sperren", "Foto vom Eindringling nach Fehlversuchen", "Täuschungsbildschirm „reagiert nicht“", "Windows Hello, Touch ID und Fingerabdruck unter Linux"],
+  qa="Häufige Fragen", more="Andere Sprachen",
+  faq=[("Ist Lockdot kostenlos?", "Ja, vollständig. Open Source (GPL-3.0): keine Testphase, keine Werbung, kein Konto."), ("Sendet es Daten ins Internet?", "Nein. Es geht nie von selbst online, nur wenn du auf „Nach Updates suchen“ tippst."), ("Was, wenn ich die PIN vergesse?", "Gib den Wiederherstellungscode aus der Einrichtung direkt auf dem Sperrbildschirm ein."), ("Auf welchen Systemen läuft es?", "Windows 10 und 11, macOS 11 und neuer sowie Linux (Ubuntu, Fedora, Debian, Arch und mehr).")]),
+ dict(code="fr", slug="verrouiller-application-mot-de-passe", name="Français",
+  title="Verrouiller une application avec un mot de passe sur PC : gratuit | Lockdot",
+  desc="Verrouillez n'importe quelle application de l'ordinateur avec un code, un schéma, un mot de passe ou une empreinte, comme sur mobile. Écrit en Rust, gratuit, open source et très léger.",
+  h1="Verrouillez n'importe quelle application.", cta="Télécharger gratuitement",
+  lead="Le verrouillage d'apps du téléphone, sur votre ordinateur. Code, schéma, mot de passe ou empreinte. Écrit en Rust, gratuit et hors ligne.",
+  how="Comment ça marche", steps=["Téléchargez Lockdot et ouvrez-le.", "Choisissez un code, un schéma ou un mot de passe, et gardez le code de récupération.", "Cochez les applications à protéger. Quand quelqu'un en ouvre une, Lockdot demande votre code."],
+  why="Pourquoi Lockdot", whys=["<b>Écrit en Rust :</b> un langage sûr pour la mémoire, sans la catégorie de failles que les attaquants exploitent le plus.", "<b>Votre code n'est jamais enregistré :</b> seul un hachage Argon2id salé l'est, la norme actuelle pour les mots de passe.", "<b>Très léger :</b> environ 5 Mo de mémoire pour le moteur, 6 à 13 Mo à télécharger.", "<b>Open source (GPL-3.0) :</b> tout le monde peut vérifier le code.", "<b>Hors ligne :</b> pas de compte, pas de cloud, pas de pub, pas de pistage."],
+  feat="Tout est inclus, gratuitement", feats=["Une méthode de déverrouillage différente par application", "Verrouillage par horaire, par ex. les jeux en semaine", "Mode invité : tout verrouiller en un clic", "Photo de l'intrus après plusieurs erreurs", "Écran leurre « ne répond pas »", "Windows Hello, Touch ID et lecteur d'empreintes sous Linux"],
+  qa="Questions fréquentes", more="Autres langues",
+  faq=[("Lockdot est-il gratuit ?", "Oui, entièrement. Open source (GPL-3.0) : pas d'essai, pas de pub, pas de compte."), ("Envoie-t-il mes données sur internet ?", "Non. Il ne se connecte jamais de lui-même, seulement quand vous touchez Rechercher des mises à jour."), ("Et si j'oublie mon code ?", "Saisissez le code de récupération reçu à l'installation, directement sur l'écran de verrouillage."), ("Sur quels systèmes fonctionne-t-il ?", "Windows 10 et 11, macOS 11 et plus, et Linux (Ubuntu, Fedora, Debian, Arch, etc.).")]),
+ dict(code="id", slug="kunci-aplikasi-di-laptop", name="Bahasa Indonesia",
+  title="Kunci Aplikasi di Laptop dengan Sandi: Gratis untuk Windows, Mac, Linux | Lockdot",
+  desc="Kunci aplikasi apa pun di laptop atau PC dengan PIN, pola, kata sandi, atau sidik jari, seperti di HP. Dibuat dengan Rust, gratis, open source, dan sangat ringan.",
+  h1="Kunci aplikasi apa pun di laptop.", cta="Unduh gratis",
+  lead="Seperti kunci aplikasi di HP, tapi untuk laptop. PIN, pola, kata sandi, atau sidik jari. Dibuat dengan Rust, gratis, dan offline.",
+  how="Cara kerjanya", steps=["Unduh Lockdot lalu buka.", "Pilih PIN, pola, atau kata sandi, dan simpan kode pemulihan.", "Centang aplikasi yang ingin dilindungi. Saat seseorang membukanya, Lockdot meminta PIN Anda."],
+  why="Kenapa Lockdot", whys=["<b>Dibuat dengan Rust:</b> bahasa yang aman memori, tanpa jenis celah yang paling sering dipakai penyerang.", "<b>PIN Anda tidak pernah disimpan:</b> hanya hash Argon2id dengan salt, standar terkini untuk kata sandi.", "<b>Sangat ringan:</b> sekitar 5 MB memori untuk mesinnya, unduhan 6–13 MB.", "<b>Open source (GPL-3.0):</b> siapa pun bisa memeriksa kodenya.", "<b>Offline:</b> tanpa akun, tanpa cloud, tanpa iklan, tanpa pelacakan."],
+  feat="Semua fitur, gratis", feats=["Metode buka kunci berbeda untuk tiap aplikasi", "Kunci terjadwal, misalnya game di hari sekolah", "Mode tamu: kunci semuanya dengan satu klik", "Foto penyusup setelah salah memasukkan PIN", "Layar umpan \"not responding\"", "Windows Hello, Touch ID, dan sidik jari di Linux"],
+  qa="Pertanyaan umum", more="Bahasa lain",
+  faq=[("Apakah Lockdot gratis?", "Ya, sepenuhnya. Open source (GPL-3.0): tanpa masa uji coba, iklan, atau akun."), ("Apakah data saya dikirim ke internet?", "Tidak. Lockdot tidak pernah online sendiri, hanya saat Anda menekan Periksa pembaruan."), ("Bagaimana jika lupa PIN?", "Masukkan kode pemulihan dari saat pemasangan, langsung di layar kunci."), ("Berjalan di sistem apa saja?", "Windows 10 dan 11, macOS 11 ke atas, dan Linux (Ubuntu, Fedora, Debian, Arch, dan lainnya).")]),
+ dict(code="ja", slug="pc-app-lock-ja", name="日本語",
+  title="PCのアプリにパスワードでロック：Windows・Mac・Linux対応の無料アプリロック | Lockdot",
+  desc="スマホのアプリロックのように、PCのあらゆるアプリをPIN・パターン・パスワード・指紋でロック。Rust製、無料、オープンソース、とても軽量です。",
+  h1="PCのアプリにロックをかける。", cta="無料ダウンロード",
+  lead="スマホのアプリロックを、パソコンでも。PIN、パターン、パスワード、指紋に対応。Rust製で無料、オフラインで動きます。",
+  how="使い方", steps=["Lockdot をダウンロードして開きます。", "PIN・パターン・パスワードを選び、リカバリーコードを保存します。", "守りたいアプリにチェックを入れます。誰かが開くと、Lockdot が PIN を求めます。"],
+  why="Lockdot が選ばれる理由", whys=["<b>Rust製：</b>メモリ安全な言語で、攻撃者がよく狙う種類の脆弱性を根本から防ぎます。", "<b>PIN は保存しません：</b>保存するのはソルト付きの Argon2id ハッシュだけ。現在のパスワード保存の標準です。", "<b>とても軽量：</b>常駐エンジンのメモリは約 5 MB、ダウンロードは 6〜13 MB。", "<b>オープンソース（GPL-3.0）：</b>誰でもコードを確認できます。", "<b>オフライン：</b>アカウント不要、クラウド・広告・追跡なし。"],
+  feat="すべての機能が無料", feats=["アプリごとに別のロック方法", "時間帯でロック（例：平日はゲームをロック）", "ゲストモード：ワンクリックで全部ロック", "失敗が続くと侵入者を撮影", "「応答なし」に見せかけるおとり画面", "Windows Hello・Touch ID・Linux の指紋認証に対応"],
+  qa="よくある質問", more="ほかの言語",
+  faq=[("Lockdot は無料ですか？", "はい、完全に無料です。GPL-3.0 のオープンソースで、試用期間・広告・アカウントはありません。"), ("データをネットに送りますか？", "いいえ。自分からネットに接続することはなく、「アップデートを確認」を押したときだけ GitHub に問い合わせます。"), ("PIN を忘れたら？", "セットアップ時のリカバリーコードをロック画面に入力すれば再設定できます。"), ("対応OSは？", "Windows 10/11、macOS 11 以降、Linux（Ubuntu、Fedora、Debian、Arch など）。")]),
+]
+
+for L in LANGS:
+    page(L["slug"], L["title"], L["desc"], L["h1"], L["lead"],
+         [(L["how"], steps(*L["steps"])), (L["why"], bullets(*L["whys"])), (L["feat"], bullets(*L["feats"]))],
+         L["faq"], crumb=None, lang=L["code"], cta=L["cta"], qa=L["qa"], more=L["more"], name=L["name"])
+
 
 # ---------------------------------------------------------------- comparisons
 COMP = []  # (slug, name, platforms, price, short)
@@ -324,14 +461,16 @@ def render(p):
     secs = "".join(f"<section><h2>{e(h)}</h2>{body}</section>" for h, body in p["sections"])
     related = [x for x in PAGES if x["slug"] != p["slug"]][:0]
     rel = '<div class="rel">' + "".join(
-        f'<a href="{x["slug"]}.html">{e(x["h1"].rstrip("."))}</a>' for x in PAGES if x["slug"] != p["slug"]) + "</div>"
+        f'<a href="{x["slug"]}.html">{e(x["h1"].rstrip("."))}</a>' for x in PAGES if x["slug"] != p["slug"] and x["lang"] == "en") + "</div>"
     top = HEAD_TOP.replace('lang="en"', f'lang="{p["lang"]}"')
-    alt = ""
-    if p["slug"] == "app-lock-bangla":
-        alt = (f'<link rel="alternate" hreflang="bn" href="{url}"><link rel="alternate" hreflang="en" href="{BASE}">'
-               f'<link rel="alternate" hreflang="x-default" href="{BASE}">\n')
-    qa_title = "প্রশ্ন ও উত্তর" if p["lang"] == "bn" else "Questions"
-    more_title = "আরও" if p["lang"] == "bn" else "More"
+    local = p["lang"] != "en"
+    alt = HREFLANG if local else ""
+    qa_title, more_title = p["qa"], p["more"]
+    if local:
+        # Other language versions, in their own names.
+        rel = '<div class="rel"><a href="./" lang="en">English</a>' + "".join(
+            f'<a href="{x["slug"]}.html" lang="{x["lang"]}">{e(x["name"])}</a>' for x in PAGES
+            if x["lang"] != "en" and x["slug"] != p["slug"]) + "</div>"
     return (top + f"<title>{e(p['title'])}</title>\n<meta name=\"description\" content=\"{e(p['desc'])}\">\n"
             + '<meta name="robots" content="index,follow,max-image-preview:large">\n' + alt + HEAD_MID
             + f'<link rel="canonical" href="{url}">\n<meta property="og:type" content="article"><meta property="og:title" content="{e(p["title"])}">'
@@ -346,6 +485,10 @@ def render(p):
             + secs
             + (f"<section><h2>{qa_title}</h2>{faq_html(p['faq'])}</section>" if p["faq"] else "")
             + f"<section><h2>{more_title}</h2>{rel}</section></main>\n" + FOOT)
+
+LOCAL = [x for x in PAGES if x["lang"] != "en"]
+HREFLANG = (f'<link rel="alternate" hreflang="en" href="{BASE}"><link rel="alternate" hreflang="x-default" href="{BASE}">'
+            + "".join(f'<link rel="alternate" hreflang="{x["lang"]}" href="{BASE}{x["slug"]}.html">' for x in LOCAL) + "\n")
 
 for p in PAGES:
     with open(os.path.join(ROOT, p["slug"] + ".html"), "w", encoding="utf-8") as f:
@@ -367,4 +510,8 @@ lines = ["# Lockdot", "",
          "", "## FAQ"] + [f"- Q: {q} A: {a}" for q, a in COMMON_FAQ]
 with open(os.path.join(ROOT, "llms.txt"), "w") as f:
     f.write("\n".join(strip(l) for l in lines) + "\n")
+idx = os.path.join(ROOT, "index.html")
+h = open(idx, encoding="utf-8").read()
+h = re.sub(r'<link rel="alternate" hreflang=.*?\n', HREFLANG, h, count=1)
+open(idx, "w", encoding="utf-8").write(h)
 print(f"{len(PAGES)} pages, sitemap with {len(urls)} URLs, llms.txt")

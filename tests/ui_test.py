@@ -170,6 +170,16 @@ shot 10-activity
 tap About
 wait 300
 shot 11-about
+tap Website
+wait 200
+expect Opening in your browser
+tap Source code
+tap Report a problem
+scroll 230 500 -3000
+wait 300
+tap Buy me a coffee
+wait 200
+expect Opening in your browser
 """)
         check("first-run setup with PIN, keyboard, wrong confirm, recovery, finish", code == 0, out)
         cfg = open(os.path.join(sb.env["LOCKDOT_CONFIG_DIR"], "config.toml")).read()
@@ -351,6 +361,8 @@ expect Lockdot is locked
 type 2468
 wait 600
 expect Apps
+expect LOCKED · 1
+shot 00-list
 tap Fake App
 wait 300
 expect Own unlock method
@@ -376,6 +388,65 @@ shot 02-own-pin
     finally:
         sb.close()
 
+def scenario_updates():
+    sb = Sandbox("updates")
+    sb.configure()
+    sb.start_engine()
+    upd = os.path.join(sb.tmp, "install")
+    os.makedirs(upd, exist_ok=True)
+    sb.env["LOCKDOT_UPDATE_DIR"] = upd
+    try:
+        code, out = sb.run_ui("""
+expect Lockdot is locked
+type 2468
+wait 600
+tap About
+wait 300
+tap Check now
+wait 800
+expect Update now
+expect What's new
+shot 01-available
+tap Update now
+wait 800
+expect Lockdot 0.3.0 installed
+tap All versions
+wait 300
+expect Go back
+shot 02-versions
+tap Go back
+wait 800
+expect Lockdot 0.1.0 installed
+""")
+        check("updates: check, install newer, go back to older", code == 0, out)
+        got = open(os.path.join(upd, "installed-version")).read() if os.path.exists(os.path.join(upd, "installed-version")) else ""
+        check("rollback installed the older version", got == "0.1.0", got)
+    finally:
+        sb.close()
+
+def scenario_single_window():
+    sb = Sandbox("single")
+    sb.configure()
+    sb.start_engine()
+    try:
+        env = dict(sb.env, LOCKDOT_SCRIPT=sb.script("first.txt", "expect Lockdot is locked\nwait 6000\n"))
+        first = subprocess.Popen([UI], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        port = os.path.join(sb.env["LOCKDOT_DATA_DIR"], "ui.port")
+        for _ in range(50):
+            if os.path.exists(port):
+                break
+            time.sleep(0.1)
+        t0 = time.time()
+        env2 = dict(sb.env, LOCKDOT_SCRIPT=sb.script("second.txt", "wait 3000\n"))
+        r = subprocess.run([UI], env=env2, capture_output=True, text=True, timeout=30)
+        quick = time.time() - t0 < 2.5
+        check("opening Lockdot again reuses the open window", r.returncode == 0 and quick and first.poll() is None,
+              f"code={r.returncode} quick={quick} first_alive={first.poll() is None}")
+        first.wait(timeout=30)
+        check("window closed: the port file is removed", not os.path.exists(port))
+    finally:
+        sb.close()
+
 def main():
     tmp = tempfile.mkdtemp(prefix="lockdot-ui-fake-")
     fake = build_fake_app(tmp)
@@ -386,6 +457,8 @@ def main():
     scenario_lock_screen(fake)
     scenario_app_own_lock()
     scenario_decoy(fake)
+    scenario_updates()
+    scenario_single_window()
     shutil.rmtree(tmp, ignore_errors=True)
     failed = [n for n, ok in results if not ok]
     print(f"\n{len(results) - len(failed)}/{len(results)} passed. Screenshots: {SHOTS}")

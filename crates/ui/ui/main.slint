@@ -458,34 +458,86 @@ component AboutTab inherits ScrollView {
         Text { text: "Lockdot"; color: Theme.text; font-size: 24px; font-weight: 800; horizontal-alignment: center; }
         Text { text: "Version " + Ui.version; color: Theme.sub; font-size: 13px; horizontal-alignment: center; }
         Text {
-            text: "Phone-style app lock for your computer. Free, open source and 100% offline — no account, no cloud, no tracking.";
+            text: "Phone-style app lock for your computer. Free and open source. Works offline, with no account, cloud or tracking. It goes online only when you check for updates.";
             color: Theme.sub;
             font-size: 13px;
             horizontal-alignment: center;
             wrap: word-wrap;
         }
+        SectionTitle { text: "UPDATES"; }
         Card {
             VerticalLayout {
                 Row {
-                    title: "Website";
+                    title: Ui.update-latest != "" ? "Lockdot " + Ui.update-latest + " is available" : "Software update";
+                    subtitle: Ui.update-busy ? "Working…" : Ui.update-status;
                     has-icon: true;
-                    icon: @image-url("icons/globe.svg");
-                    TouchArea { clicked => { Ui.open-url("site"); } mouse-cursor: pointer; }
+                    icon: @image-url("icons/bolt.svg");
+                    Button {
+                        y: (parent.height - self.height) / 2;
+                        height: 34px;
+                        font-size: 13px;
+                        enabled: !Ui.update-busy;
+                        primary: Ui.update-latest != "";
+                        text: Ui.update-latest != "" ? "Update now" : "Check now";
+                        clicked => {
+                            if (Ui.update-latest != "") {
+                                Ui.update-install(Ui.update-latest);
+                            } else {
+                                Ui.update-check();
+                            }
+                        }
+                    }
+                }
+                if Ui.update-latest != "": VerticalLayout {
+                    padding-left: 62px;
+                    padding-right: 16px;
+                    padding-bottom: 12px;
+                    spacing: 4px;
+                    Text { text: "What's new"; color: Theme.text; font-size: 12px; font-weight: 700; }
+                    Text { text: Ui.update-notes; color: Theme.sub; font-size: 12px; wrap: word-wrap; }
+                    Text { text: "Updating is up to you. Nothing changes until you tap Update now."; color: Theme.sub; font-size: 11px; wrap: word-wrap; }
                 }
                 Divider { }
                 Row {
+                    tappable: true;
+                    tapped => {
+                        Ui.sheet = "versions";
+                        if (Ui.versions.length == 0 && !Ui.update-busy) {
+                            Ui.update-check();
+                        }
+                    }
+                    title: "All versions";
+                    subtitle: "What changed in each, and go back to an earlier one";
+                    has-icon: true;
+                    icon: @image-url("icons/activity.svg");
+                }
+            }
+        }
+        Card {
+            VerticalLayout {
+                Row {
+                    tappable: true;
+                    tapped => { Ui.open-url("site"); }
+                    title: "Website";
+                    has-icon: true;
+                    icon: @image-url("icons/globe.svg");
+                }
+                Divider { }
+                Row {
+                    tappable: true;
+                    tapped => { Ui.open-url("repo"); }
                     title: "Source code";
                     subtitle: "GPL-3.0 licence";
                     has-icon: true;
                     icon: @image-url("icons/code.svg");
-                    TouchArea { clicked => { Ui.open-url("repo"); } mouse-cursor: pointer; }
                 }
                 Divider { }
                 Row {
+                    tappable: true;
+                    tapped => { Ui.open-url("issues"); }
                     title: "Report a problem";
                     has-icon: true;
                     icon: @image-url("icons/info.svg");
-                    TouchArea { clicked => { Ui.open-url("issues"); } mouse-cursor: pointer; }
                 }
             }
         }
@@ -516,18 +568,6 @@ component AboutTab inherits ScrollView {
                     clicked => { Ui.open-url("coffee"); }
                 }
             }
-        }
-        Card {
-            Text {
-                x: 14px;
-                y: 10px;
-                width: parent.width - 28px;
-                text: Ui.signature;
-                color: Theme.sub;
-                font-family: "monospace";
-                font-size: 10px;
-            }
-            min-height: 230px;
         }
     }
 }
@@ -786,6 +826,51 @@ export component MainWindow inherits Window {
             }
         }
         if Ui.change-step == 1: EntryPanel { }
+    }
+
+    if Ui.sheet == "versions": Sheet {
+        title: "Versions";
+        close => { Ui.sheet = ""; }
+        if Ui.versions.length == 0: Text {
+            text: Ui.update-busy ? "Looking for versions…" : Ui.update-status;
+            color: Theme.sub;
+            wrap: word-wrap;
+        }
+        if Ui.versions.length > 0: Card {
+            VerticalLayout {
+                for v[i] in Ui.versions: VerticalLayout {
+                    if i > 0: Divider { }
+                    Row {
+                        title: "Lockdot " + v.version;
+                        subtitle: v.note;
+                        if !v.current: Button {
+                            y: (parent.height - self.height) / 2;
+                            height: 34px;
+                            font-size: 13px;
+                            enabled: !Ui.update-busy;
+                            primary: v.newer;
+                            text: v.newer ? "Update" : "Go back";
+                            clicked => { Ui.update-install(v.version); }
+                        }
+                    }
+                    Text {
+                        x: 16px;
+                        width: parent.width - 32px;
+                        text: v.notes;
+                        color: Theme.sub;
+                        font-size: 12px;
+                        wrap: word-wrap;
+                    }
+                    Rectangle { height: 10px; }
+                }
+            }
+        }
+        Text {
+            text: "Your settings and locked apps stay as they are.";
+            color: Theme.sub;
+            font-size: 12px;
+            wrap: word-wrap;
+        }
     }
 
     if Ui.sheet == "recovery": Sheet {

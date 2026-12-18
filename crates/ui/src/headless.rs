@@ -135,6 +135,7 @@ impl Platform for Headless {
             if Instant::now() >= next_at {
                 if step >= script.len() {
                     println!("RESULT {}", if failed == 0 { "PASS" } else { "FAIL" });
+                    crate::single::release();
                     std::process::exit(if failed == 0 { 0 } else { 1 });
                 }
                 let line = script[step].clone();

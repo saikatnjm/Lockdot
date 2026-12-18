@@ -42,6 +42,7 @@ export component LockWindow inherits Window {
     callback cancel();
     // Decoy: a fake "not responding" box. Press and hold its title to reveal the lock.
     in-out property <bool> decoy;
+    in property <bool> unlocked;
     callback reveal();
     callback bio();
     callback pattern-down(length, length);
@@ -358,6 +359,33 @@ export component LockWindow inherits Window {
                     }
                 }
             }
+        }
+    }
+
+    // Unlock moment: the screen dims and an open lock pops in, then the
+    // window closes (about 0.4 s, so it reads as "unlocked", not a glitch).
+    Rectangle {
+        background: #070806;
+        opacity: root.unlocked ? 0.72 : 0;
+        animate opacity { duration: 200ms; easing: ease-out; }
+    }
+    Rectangle {
+        property <length> s: root.unlocked ? 112px : 0px;
+        animate s { duration: 380ms; easing: cubic-bezier(0.34, 1.56, 0.64, 1); }
+        x: (parent.width - self.s) / 2;
+        y: (parent.height - self.s) / 2;
+        width: self.s;
+        height: self.s;
+        border-radius: self.s / 2;
+        background: #C8F542;
+        clip: true;
+        accessible-role: text;
+        accessible-label: root.unlocked ? "Unlocked" : "";
+        Icon {
+            source: @image-url("icons/unlock.svg");
+            tint: #0B0D06;
+            width: parent.s * 0.42;
+            height: parent.s * 0.42;
         }
     }
 }

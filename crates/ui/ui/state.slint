@@ -9,6 +9,16 @@ export struct AppItem {
     tint: color,
     locked: bool,
     subtitle: string,
+    // Set on the first app of each group: "LOCKED · 2", "NOT LOCKED · 40".
+    header: string,
+}
+
+export struct VersionItem {
+    version: string,
+    note: string,
+    notes: string,
+    current: bool,
+    newer: bool,
 }
 
 export struct ProfileItem {
@@ -105,7 +115,6 @@ export global Ui {
     in-out property <[image]> intruders;
 
     in-out property <string> version;
-    in-out property <string> signature;
     in-out property <string> toast;
 
     callback setup-start();
@@ -140,6 +149,14 @@ export global Ui {
     callback quit-engine();
     callback add-shortcut();
     callback open-url(string);
+    // Updates
+    in-out property <string> update-status: "Not checked yet";
+    in-out property <string> update-latest;
+    in-out property <bool> update-busy;
+    in-out property <string> update-notes;
+    in-out property <[VersionItem]> versions;
+    callback update-check();
+    callback update-install(string);
     callback copy-text(string);
     callback clear-activity();
     callback refresh();

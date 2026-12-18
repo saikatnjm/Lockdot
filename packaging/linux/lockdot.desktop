@@ -8,4 +8,5 @@ Icon=lockdot
 Categories=Utility;Security;
 Keywords=lock;app lock;privacy;pin;password;
 StartupNotify=true
+StartupWMClass=lockdot
 Terminal=false

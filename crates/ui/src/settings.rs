@@ -3,7 +3,8 @@
 
 use crate::pattern::Pattern;
 use crate::system;
-use crate::{ActivityItem, AppItem, MainWindow, ProfileItem, Theme, Ui};
+use crate::update::{self, Release};
+use crate::{ActivityItem, AppItem, MainWindow, ProfileItem, Theme, Ui, VersionItem};
 use lockdot_core::apps::DiscoveredApp;
 use lockdot_core::config::{Config, Theme as CfgTheme};
 use lockdot_core::ipc::{self, Request, Response, StatusInfo};
@@ -60,18 +61,33 @@ struct State {
     local_failed: u32,
     toast_until: Option<Instant>,
     status: Option<StatusInfo>,
+    releases: Vec<Release>,
 }
 
 type St = Rc<RefCell<State>>;
 
 pub fn run(after: After) -> Result<(), slint::PlatformError> {
+    // Already open? Bring that window forward instead of opening another.
+    if crate::single::forward_to_running() {
+        return Ok(());
+    }
     let ui = MainWindow::new()?;
+    {
+        let weak = ui.as_weak();
+        crate::single::listen(move || {
+            let weak = weak.clone();
+            let _ = slint::invoke_from_event_loop(move || {
+                if let Some(ui) = weak.upgrade() {
+                    bring_to_front(&ui);
+                }
+            });
+        });
+    }
     #[cfg(feature = "headless")]
     crate::headless::register(&ui);
     let cfg = Config::load();
     let g = ui.global::<Ui>();
     g.set_version(lockdot_core::VERSION.into());
-    g.set_signature(lockdot_core::SIGNATURE.trim_matches('\n').into());
     g.set_is_linux(cfg!(target_os = "linux"));
     ui.global::<Theme>().set_mode(match cfg.theme {
         CfgTheme::System => 0,
@@ -100,6 +116,7 @@ pub fn run(after: After) -> Result<(), slint::PlatformError> {
         local_failed: 0,
         toast_until: None,
         status: None,
+        releases: Vec::new(),
     }));
 
     if after == After::Profile {
@@ -168,7 +185,9 @@ pub fn run(after: After) -> Result<(), slint::PlatformError> {
         });
     }
 
-    ui.run()?;
+    let res = ui.run();
+    crate::single::release();
+    res?;
     drop(timer);
     Ok(())
 }
@@ -429,6 +448,128 @@ fn gate_passed(ui: &MainWindow, st: &St) {
     refresh(ui, st);
 }
 
+/// Show the window again and ask the desktop to focus it.
+fn bring_to_front(ui: &MainWindow) {
+    let _ = ui.show();
+    use slint::winit_030::WinitWindowAccessor;
+    ui.window().with_winit_window(|w| {
+        w.set_minimized(false);
+        w.focus_window();
+    });
+}
+
+// -------------------------------------------------------------- updates ---
+
+/// Run `job` on a worker thread, then `done` back on the UI thread.
+fn background<T: Send + 'static>(
+    ui: &MainWindow,
+    st: &St,
+    job: impl FnOnce() -> T + Send + 'static,
+    done: impl FnOnce(&MainWindow, &St, T) + 'static,
+) {
+    let weak = ui.as_weak();
+    let st2 = Rc::downgrade(st);
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = tx.send(job());
+    });
+    let timer = Rc::new(slint::Timer::default());
+    let t2 = timer.clone();
+    let mut done = Some(done);
+    timer.start(slint::TimerMode::Repeated, Duration::from_millis(150), move || {
+        let Ok(v) = rx.try_recv() else { return };
+        t2.stop();
+        if let (Some(ui), Some(st), Some(done)) = (weak.upgrade(), st2.upgrade(), done.take()) {
+            done(&ui, &st, v);
+        }
+    });
+}
+
+fn check_updates(ui: &MainWindow, st: &St) {
+    let g = ui.global::<Ui>();
+    if g.get_update_busy() {
+        return;
+    }
+    g.set_update_busy(true);
+    background(ui, st, update::fetch, move |ui, st, res| {
+        let g = ui.global::<Ui>();
+        g.set_update_busy(false);
+        match res {
+            Ok(list) => {
+                let newest = list.iter().find(|r| update::is_newer(&r.version)).map(|r| r.version.clone());
+                g.set_update_latest(newest.clone().unwrap_or_default().into());
+                g.set_update_notes(list.iter().find(|r| Some(&r.version) == newest.as_ref()).map(|r| r.notes.clone()).unwrap_or_default().into());
+                g.set_update_status(match &newest {
+                    Some(v) => format!("Version {v} is ready to install"),
+                    None => format!("You have the latest version ({})", lockdot_core::VERSION),
+                }
+                .into());
+                let items: Vec<VersionItem> = list
+                    .iter()
+                    .map(|r| {
+                        let current = r.version == lockdot_core::VERSION;
+                        let newer = update::is_newer(&r.version);
+                        let tag = if current { "This version" } else if newer { "Newer" } else { "Older" };
+                        VersionItem {
+                            version: r.version.clone().into(),
+                            note: format!("{} · {tag}", r.date).into(),
+                            notes: r.notes.clone().into(),
+                            current,
+                            newer,
+                        }
+                    })
+                    .collect();
+                g.set_versions(ModelRc::new(VecModel::from(items)));
+                st.borrow_mut().releases = list;
+                if let Some(v) = newest {
+                    toast(ui, st, &format!("Lockdot {v} is available"));
+                } else {
+                    toast(ui, st, "You have the latest version");
+                }
+            }
+            Err(e) => {
+                g.set_update_status(e.clone().into());
+                toast(ui, st, &e);
+            }
+        }
+    });
+}
+
+fn install_version(ui: &MainWindow, st: &St, version: &str) {
+    let Some(rel) = st.borrow().releases.iter().find(|r| r.version == version).cloned() else { return };
+    let dir = update::install_dir();
+    let (Some(dir), true) = (dir, rel.asset.is_some()) else {
+        // .deb, Windows, macOS: the user installs it the usual way.
+        system::open_url(&rel.page);
+        toast(ui, st, &format!("Opening the download page for {version}"));
+        return;
+    };
+    let g = ui.global::<Ui>();
+    g.set_update_busy(true);
+    g.set_update_status(format!("Installing {version}…").into());
+    let v = version.to_string();
+    background(ui, st, move || update::install(&rel, &dir), move |ui, st, res| {
+        let g = ui.global::<Ui>();
+        g.set_update_busy(false);
+        match res {
+            Ok(()) => {
+                g.set_update_status(format!("Installed {v}. Restarting…").into());
+                toast(ui, st, &format!("Lockdot {v} installed"));
+                if !system::sandbox() {
+                    let secret = st.borrow().session_secret.clone();
+                    system::restart_engine(secret.as_deref());
+                    system::relaunch_ui();
+                    let _ = slint::quit_event_loop();
+                }
+            }
+            Err(e) => {
+                g.set_update_status(e.clone().into());
+                toast(ui, st, &e);
+            }
+        }
+    });
+}
+
 // -------------------------------------------------------------- actions ---
 
 fn do_quit(ui: &MainWindow, st: &St) {
@@ -534,9 +675,19 @@ fn rebuild_apps(ui: &MainWindow, st: &St) {
     let locked_count = list.iter().filter(|x| x.0).count();
     list.retain(|(_, _, name, _)| query.is_empty() || name.to_lowercase().contains(&query));
     list.sort_by(|a, b| b.0.cmp(&a.0).then(a.2.to_lowercase().cmp(&b.2.to_lowercase())));
+    let shown_locked = list.iter().filter(|x| x.0).count();
+    let shown_open = list.len() - shown_locked;
     let items: Vec<AppItem> = list
         .into_iter()
-        .map(|(locked, id, name, icon)| {
+        .enumerate()
+        .map(|(i, (locked, id, name, icon))| {
+            let header = if locked && i == 0 {
+                format!("LOCKED · {shown_locked}")
+            } else if !locked && i == shown_locked {
+                format!("NOT LOCKED · {shown_open}")
+            } else {
+                String::new()
+            };
             let img = system::icon(icon.as_deref());
             AppItem {
                 subtitle: subtitle(&s.cfg, &id, locked).into(),
@@ -547,6 +698,7 @@ fn rebuild_apps(ui: &MainWindow, st: &St) {
                 icon: img.unwrap_or_default(),
                 name: name.into(),
                 locked,
+                header: header.into(),
             }
         })
         .collect();
@@ -887,8 +1039,24 @@ fn wire(ui: &MainWindow, st: &St) {
         if let Some(rule) = find_rule(st, &id) {
             st.borrow_mut().cfg.set_app_locked(rule, on);
             save(&ui, st);
-            rebuild_apps(&ui, st);
+            // Update the row in place so its lock animation plays, then move
+            // it to its new group a moment later.
+            let apps = ui.global::<Ui>().get_apps();
+            if let Some(i) = (0..apps.row_count()).find(|&i| apps.row_data(i).is_some_and(|a| a.id == id))
+                && let Some(mut item) = apps.row_data(i)
+            {
+                item.locked = on;
+                item.subtitle = subtitle(&st.borrow().cfg, &id, on).into();
+                apps.set_row_data(i, item);
+            }
             refresh_status(&ui, st);
+            let weak = ui.as_weak();
+            let st2 = Rc::downgrade(st);
+            slint::Timer::single_shot(Duration::from_millis(550), move || {
+                if let (Some(ui), Some(st)) = (weak.upgrade(), st2.upgrade()) {
+                    rebuild_apps(&ui, &st);
+                }
+            });
         }
     });
     cb!(on_open_detail, |ui, st, id: SharedString| {
@@ -1097,7 +1265,9 @@ fn wire(ui: &MainWindow, st: &St) {
         let msg = system::add_shortcut();
         toast(&ui, st, &msg);
     });
-    cb!(on_open_url, |_ui, _st, which: SharedString| {
+    cb!(on_update_check, |ui, st| { check_updates(&ui, st); });
+    cb!(on_update_install, |ui, st, version: SharedString| { install_version(&ui, st, &version); });
+    cb!(on_open_url, |ui, st, which: SharedString| {
         let url = match which.as_str() {
             "site" => lockdot_core::SITE_URL.to_string(),
             "repo" => lockdot_core::REPO_URL.to_string(),
@@ -1107,6 +1277,7 @@ fn wire(ui: &MainWindow, st: &St) {
             _ => return,
         };
         system::open_url(&url);
+        toast(&ui, st, "Opening in your browser");
     });
     cb!(on_copy_text, |ui, st, text: SharedString| {
         if system::copy_text(&text) {

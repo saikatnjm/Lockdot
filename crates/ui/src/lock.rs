@@ -253,10 +253,7 @@ pub fn run(id: u64) -> Result<(), slint::PlatformError> {
                 let _ = slint::invoke_from_event_loop(move || {
                     let Some(ui) = w.upgrade() else { return };
                     match resp {
-                        Ok(Some(Response::Verified { ok: true, .. })) => {
-                            let _ = ui.hide();
-                            let _ = slint::quit_event_loop();
-                        }
+                        Ok(Some(Response::Verified { ok: true, .. })) => unlocked(&ui),
                         Ok(Some(Response::BiometricFailed { message })) => {
                             ui.set_message(message.into());
                             ui.set_error(true);
@@ -303,8 +300,7 @@ pub fn run(id: u64) -> Result<(), slint::PlatformError> {
             match ipc::request(&Request::Recover { code, lock_type: LockType::Pin, new_secret: a.clone() }) {
                 Ok(Response::Verified { ok: true, .. }) => {
                     let _ = ipc::request(&Request::Verify { prompt: Some(id), secret: a });
-                    let _ = ui.hide();
-                    let _ = slint::quit_event_loop();
+                    unlocked(&ui);
                 }
                 Ok(Response::Verified { wait_secs, .. }) if wait_secs > 0 => {
                     ui.set_recovery_error(wait_text(wait_secs).into());
@@ -341,10 +337,7 @@ fn on_verified(ui: &LockWindow, resp: std::io::Result<Response>) {
     let mut s = st.borrow_mut();
     s.busy = false;
     match resp {
-        Ok(Response::Verified { ok: true, .. }) => {
-            let _ = ui.hide();
-            let _ = slint::quit_event_loop();
-        }
+        Ok(Response::Verified { ok: true, .. }) => unlocked(ui),
         Ok(Response::Verified { ok: false, attempts_left, wait_secs }) => {
             s.pin.clear();
             s.pattern.clear();
@@ -379,4 +372,16 @@ fn on_verified(ui: &LockWindow, resp: std::io::Result<Response>) {
             ui.set_error(true);
         }
     }
+}
+
+/// Show the short "unlocked" animation, then close the lock screen.
+fn unlocked(ui: &LockWindow) {
+    ui.set_unlocked(true);
+    let weak = ui.as_weak();
+    slint::Timer::single_shot(std::time::Duration::from_millis(420), move || {
+        if let Some(ui) = weak.upgrade() {
+            let _ = ui.hide();
+        }
+        let _ = slint::quit_event_loop();
+    });
 }

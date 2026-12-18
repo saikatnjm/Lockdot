@@ -6,6 +6,7 @@
   <key>CFBundleDisplayName</key><string>Lockdot</string>
   <key>CFBundleIdentifier</key><string>io.github.saikatnjm.lockdot</string>
   <key>CFBundleExecutable</key><string>lockdot</string>
+  <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleVersion</key><string>@VERSION@</string>
   <key>CFBundleShortVersionString</key><string>@VERSION@</string>

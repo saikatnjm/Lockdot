@@ -15,7 +15,9 @@ pub mod headless;
 mod lock;
 mod pattern;
 mod settings;
+mod single;
 mod system;
+mod update;
 
 use lockdot_core::ipc::{self, Request, Response};
 
@@ -53,10 +55,33 @@ fn print_status() {
     }
 }
 
+/// Name our windows "lockdot" so the dock shows Lockdot's own icon and groups
+/// its windows with lockdot.desktop (Wayland app_id, X11 WM_CLASS).
+fn set_app_id() {
+    #[cfg(target_os = "linux")]
+    {
+        use slint::winit_030::winit::platform::{wayland::WindowAttributesExtWayland, x11::WindowAttributesExtX11};
+        let _ = slint::BackendSelector::new()
+            .backend_name("winit".into())
+            .with_winit_window_attributes_hook(|a| {
+                let a = WindowAttributesExtWayland::with_name(a, "lockdot", "lockdot");
+                WindowAttributesExtX11::with_name(a, "lockdot", "Lockdot")
+            })
+            .select();
+    }
+}
+
 fn main() {
     #[cfg(feature = "headless")]
-    if std::env::var_os("LOCKDOT_HEADLESS").is_some() {
+    let headless = std::env::var_os("LOCKDOT_HEADLESS").is_some();
+    #[cfg(not(feature = "headless"))]
+    let headless = false;
+    #[cfg(feature = "headless")]
+    if headless {
         headless::install();
+    }
+    if !headless {
+        set_app_id();
     }
     let args: Vec<String> = std::env::args().skip(1).collect();
     let cmd = args.first().map(String::as_str).unwrap_or("");

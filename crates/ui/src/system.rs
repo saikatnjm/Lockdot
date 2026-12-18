@@ -76,6 +76,39 @@ pub fn start_engine() {
     let _ = cmd.spawn();
 }
 
+/// Restart the engine so a freshly installed version takes over.
+pub fn restart_engine(secret: Option<&str>) {
+    if sandbox() {
+        return;
+    }
+    #[cfg(target_os = "linux")]
+    if systemd_unit_available()
+        && quiet(Command::new("systemctl").args(["--user", "restart", "lockdotd.service"]))
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false)
+    {
+        return;
+    }
+    if let Some(secret) = secret {
+        let _ = lockdot_core::ipc::request(&lockdot_core::ipc::Request::Quit { secret: secret.into() });
+        std::thread::sleep(std::time::Duration::from_millis(600));
+    }
+    start_engine();
+}
+
+/// Start the (new) settings window, detached from this one.
+pub fn relaunch_ui() {
+    let mut cmd = Command::new(sibling("lockdot"));
+    quiet(&mut cmd);
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        cmd.process_group(0);
+    }
+    let _ = cmd.spawn();
+}
+
 /// Start the engine automatically at login (or stop doing so).
 pub fn set_autostart(on: bool) {
     if sandbox() {

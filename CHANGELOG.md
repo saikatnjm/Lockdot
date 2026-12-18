@@ -6,6 +6,21 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+- Check for updates in About: see what's new, then update only if you want to. Go back to any earlier version from All versions. Downloads are checked against GitHub's SHA-256 before anything changes.
+- The app list is split into Locked and Not locked sections.
+- Small animations: a lock badge pops onto an app when you lock it, and the lock screen shows an "unlocked" moment.
+
+### Fixed
+- Opening Lockdot again brings the open window forward instead of opening a second one.
+- The dock and taskbar now show Lockdot's own icon (Linux app ID, macOS app icon).
+- Website, Source code and Report a problem in About now open.
+- The search box text was hard to read when the desktop uses dark mode.
+- "System" theme now follows the desktop's dark or light setting reliably.
+
+### Removed
+- The ASCII signature block in About (it stays in the terminal output only).
+
 ## [0.2.0] - 2026-12-18
 
 ### Added
