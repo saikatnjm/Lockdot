@@ -6,6 +6,8 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-18
+
 ### Added
 - Give any app its own PIN, pattern or password. Your main one still works.
 - `lockdot resume` turns protection back on after a pause.
@@ -43,5 +45,6 @@ fingerprint unlock; relock rules; schedules; profiles; intruder photo;
 wrong-try lockout; recovery code; activity log; lock-all shortcut; optional
 Linux root helper.
 
-[Unreleased]: https://github.com/saikatnjm/Lockdot/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/saikatnjm/Lockdot/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/saikatnjm/Lockdot/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/saikatnjm/Lockdot/releases/tag/v0.1.0

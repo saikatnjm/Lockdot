@@ -14,7 +14,7 @@ path = "src/main.rs"
 [dependencies]
 chrono = "0.4.46"
 dirs = "7.0.0"
-lockdot-core = { version = "0.1.0", path = "../core" }
+lockdot-core = { version = "0.2.0", path = "../core" }
 # Software renderer only (no OpenGL stack): smaller binary, less memory,
 # works everywhere. The UI is simple enough that it renders instantly.
 slint = { version = "1.19.1", default-features = false, features = [
