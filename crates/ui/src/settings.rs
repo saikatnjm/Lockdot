@@ -144,13 +144,19 @@ pub fn run(after: After) -> Result<(), slint::PlatformError> {
     // Opening Lockdot means you want protection: bring the engine (and its
     // top-bar icon) back if it was quit. Not when this window was opened to quit.
     if setup_done && after != After::Quit {
-        system::start_engine();
+        start_engine(&ui, &st);
     }
 
     load_apps(&ui, &st);
     wire(&ui, &st);
     refresh(&ui, &st);
     sync_settings(&ui, &st);
+    // A settings file that exists but can't be read would otherwise look like a
+    // fresh install. Say so; saving is refused until it is fixed or deleted.
+    if let Some(problem) = Config::load_problem() {
+        g.set_toast(format!("{problem}. Lockdot won't overwrite it.").into());
+        st.borrow_mut().toast_until = Some(Instant::now() + Duration::from_secs(30));
+    }
 
     // Status refresh + lockout countdown + toast timeout.
     let timer = slint::Timer::default();
@@ -204,6 +210,58 @@ pub fn run(after: After) -> Result<(), slint::PlatformError> {
     res?;
     drop(timer);
     Ok(())
+}
+
+/// Open a link; if no browser could be started, offer it to copy instead.
+fn open_link(ui: &MainWindow, url: &str) {
+    let weak = ui.as_weak();
+    let link = url.to_string();
+    system::open_url(url, move |ok| {
+        if ok {
+            return;
+        }
+        let _ = slint::invoke_from_event_loop(move || {
+            if let Some(ui) = weak.upgrade() {
+                show_copy_sheet(&ui, "Couldn't open your browser", "Copy the link and paste it into your browser.", &link);
+            }
+        });
+    });
+}
+
+/// Something Lockdot couldn't do for you: say why and give the text to copy.
+fn show_copy_sheet(ui: &MainWindow, title: &str, message: &str, value: &str) {
+    let g = ui.global::<Ui>();
+    g.set_toast("".into());
+    g.set_copy_title(title.into());
+    g.set_copy_message(message.into());
+    g.set_copy_value(value.into());
+    g.set_sheet("copy".into());
+}
+
+/// Start the engine off the window's thread; say so if it didn't come up.
+fn start_engine(ui: &MainWindow, st: &St) {
+    background(ui, st, system::start_engine, |ui, st, res| {
+        refresh_status(ui, st);
+        if let Err(why) = res {
+            warn(ui, st, &format!("Protection didn't start: {why}."));
+        }
+    });
+}
+
+/// Turn start at login on or off. If the system refuses, the setting (and its
+/// switch) stays as it was and the reason is shown.
+fn set_start_on_login(ui: &MainWindow, st: &St, on: bool) {
+    match system::set_autostart(on) {
+        Ok(()) => st.borrow_mut().cfg.start_on_login = on,
+        Err(why) => warn(ui, st, &format!("Couldn't {} start at login: {why}.", if on { "turn on" } else { "turn off" })),
+    }
+    save(ui, st);
+}
+
+/// A toast for something that went wrong: stays long enough to read.
+fn warn(ui: &MainWindow, st: &St, text: &str) {
+    toast(ui, st, text);
+    st.borrow_mut().toast_until = Some(Instant::now() + Duration::from_secs(8));
 }
 
 fn toast(ui: &MainWindow, st: &St, text: &str) {
@@ -555,7 +613,7 @@ fn install_version(ui: &MainWindow, st: &St, version: &str) {
     let dir = update::install_dir();
     let (Some(dir), true) = (dir, rel.asset.is_some()) else {
         // .deb, Windows, macOS: the user installs it the usual way.
-        system::open_url(&rel.page);
+        open_link(ui, &rel.page);
         toast(ui, st, &format!("Opening the download page for {version}"));
         return;
     };
@@ -593,8 +651,10 @@ fn do_quit(ui: &MainWindow, st: &St) {
         Ok(Response::Verified { ok: true, .. }) => {
             st.borrow_mut().cfg.start_on_login = false;
             let _ = st.borrow().cfg.save();
-            system::set_autostart(false);
-            toast(ui, st, "Lockdot stopped. Turn it on again any time.");
+            match system::set_autostart(false) {
+                Ok(()) => toast(ui, st, "Lockdot stopped. Turn it on again any time."),
+                Err(why) => warn(ui, st, &format!("Lockdot stopped, but it may still start at login: {why}")),
+            }
         }
         Ok(_) => toast(ui, st, "Couldn't stop Lockdot"),
         Err(_) => toast(ui, st, "Lockdot is already stopped"),
@@ -781,8 +841,9 @@ fn refresh_status(ui: &MainWindow, st: &St) {
             g.set_status_kind(0);
             g.set_status_title("Protection is on".into());
             let mut extra = if s.waiting.is_empty() { String::new() } else { format!(" · {} waiting", s.waiting.len()) };
+            // Locked apps you unlocked that are still running (the button locks them).
             if !s.unlocked.is_empty() {
-                extra.push_str(&format!(" · {} open", s.unlocked.join(", ")));
+                extra.push_str(&format!("\nUnlocked right now: {}", s.unlocked.join(", ")));
             }
             g.set_status_detail(format!("{apps}{extra}").into());
         }
@@ -827,7 +888,12 @@ fn refresh_activity(ui: &MainWindow) {
     let today = chrono::Local::now().format("%Y-%m-%d").to_string();
     let items: Vec<ActivityItem> = audit::recent(60)
         .into_iter()
-        .map(|e| {
+        .map(|mut e| {
+            // Older engines logged a failed photo as an "intruder" entry.
+            if e.kind == "intruder" && e.detail.as_deref().is_some_and(|d| d.starts_with("no photo: ")) {
+                e.kind = "intruder-failed".into();
+                e.detail = e.detail.map(|d| d.trim_start_matches("no photo: ").to_string());
+            }
             let (title, icon, tint) = describe(&e.kind);
             let time = if e.ts.starts_with(&today) { e.ts.get(11..16).unwrap_or("").to_string() } else { e.ts.get(5..10).unwrap_or("").replace('-', "/") };
             let detail = match (&e.app, &e.detail) {
@@ -863,6 +929,7 @@ fn describe(kind: &str) -> (&'static str, Image, slint::Color) {
         "wrong-secret" => ("Wrong try", svg(include_bytes!("../ui/icons/close.svg")), red),
         "lockout" => ("Too many wrong tries", svg(include_bytes!("../ui/icons/shield-off.svg")), red),
         "intruder" => ("Intruder photo", svg(include_bytes!("../ui/icons/camera.svg")), red),
+        "intruder-failed" => ("No intruder photo", svg(include_bytes!("../ui/icons/camera.svg")), amber),
         "relocked" => ("Locked again", svg(include_bytes!("../ui/icons/lock.svg")), accent),
         "cancelled" => ("Closed without unlocking", svg(include_bytes!("../ui/icons/close.svg")), grey),
         "tamper" => ("Protection was stopped", svg(include_bytes!("../ui/icons/shield-off.svg")), red),
@@ -1049,13 +1116,8 @@ fn wire(ui: &MainWindow, st: &St) {
     }
     cb!(on_setup_recovery_done, |ui, _st| { ui.global::<Ui>().set_setup_step(4); });
     cb!(on_setup_finish, |ui, st| {
-        {
-            let mut s = st.borrow_mut();
-            s.cfg.start_on_login = true;
-        }
-        save(&ui, st);
-        system::set_autostart(true);
-        system::start_engine();
+        set_start_on_login(&ui, st, true);
+        start_engine(&ui, st);
         audit::log("settings", None, Some("set up"));
         ui.global::<Ui>().set_setup_step(5);
         sync_settings(&ui, st);
@@ -1070,7 +1132,7 @@ fn wire(ui: &MainWindow, st: &St) {
             let profile = st.borrow().cfg.active_profile.clone();
             audit::log(if on { "lock-on" } else { "lock-off" }, Some(&name), Some(&profile));
             if on {
-                system::start_engine();
+                start_engine(&ui, st);
             }
             // Update the row in place so its lock animation plays, then move
             // it to its new group a moment later.
@@ -1187,7 +1249,7 @@ fn wire(ui: &MainWindow, st: &St) {
         save(&ui, st);
         let profile = st.borrow().cfg.active_profile.clone();
         if on {
-            system::start_engine();
+            start_engine(&ui, st);
         }
         audit::log(if on { "lock-on" } else { "lock-off" }, None, Some(&format!("{} at once · {profile}", if n == 1 { "1 app".to_string() } else { format!("{n} apps") })));
         rebuild_apps(&ui, st);
@@ -1206,15 +1268,16 @@ fn wire(ui: &MainWindow, st: &St) {
                 "intruder" => s.cfg.security.intruder_photo = v,
                 "decoy" => s.cfg.security.decoy = v,
                 "protect_settings" => s.cfg.security.protect_settings = v,
-                "start_on_login" => s.cfg.start_on_login = v,
                 _ => {}
             }
         }
         if key.as_str() == "start_on_login" {
-            system::set_autostart(v);
+            set_start_on_login(&ui, st, v);
+            sync_settings(&ui, st);
+            return;
         }
-        if key.as_str() == "intruder" && v && cfg!(target_os = "linux") {
-            toast(&ui, st, "Needs a webcam and ffmpeg or fswebcam installed");
+        if key.as_str() == "intruder" && v && !system::has_webcam() {
+            toast(&ui, st, "No webcam found. Photos start once one is connected.");
         }
         save(&ui, st);
         sync_settings(&ui, st);
@@ -1322,20 +1385,11 @@ fn wire(ui: &MainWindow, st: &St) {
             return;
         }
         if !st.borrow().cfg.start_on_login {
-            st.borrow_mut().cfg.start_on_login = true;
-            save(&ui, st);
-            system::set_autostart(true);
+            set_start_on_login(&ui, st, true);
             sync_settings(&ui, st);
         }
-        system::start_engine();
-        let weak = ui.as_weak();
-        let st2 = st.clone();
-        slint::Timer::single_shot(Duration::from_millis(900), move || {
-            if let Some(ui) = weak.upgrade() {
-                refresh_status(&ui, &st2);
-            }
-        });
         toast(&ui, st, "Starting protection…");
+        start_engine(&ui, st);
     });
     cb!(on_quit_engine, |ui, st| {
         if st.borrow().session_secret.is_none() {
@@ -1344,9 +1398,28 @@ fn wire(ui: &MainWindow, st: &St) {
         }
         do_quit(&ui, st);
     });
+    cb!(on_strict_help, |ui, _st| {
+        // Strict mode runs as root, so the user runs the command (and types
+        // their password) in a terminal; Lockdot never asks for it.
+        if ui.global::<Ui>().get_helper_active() {
+            show_copy_sheet(&ui, "Turn off strict mode",
+                "Run this in a terminal. It asks for your password there.", &system::helper_command("uninstall"));
+        } else {
+            show_copy_sheet(&ui, "Turn on strict mode",
+                "Strict mode needs administrator rights, so run this once in a terminal. It asks for your password there.",
+                &system::helper_command("install"));
+        }
+    });
     cb!(on_add_shortcut, |ui, st| {
-        let msg = system::add_shortcut();
-        toast(&ui, st, &msg);
+        match system::add_shortcut() {
+            Ok(()) => toast(&ui, st, "Shortcut added: Ctrl+Alt+K locks all apps"),
+            Err(why) => show_copy_sheet(
+                &ui,
+                "Add the shortcut yourself",
+                &format!("{why} In your system's keyboard settings, make a shortcut that runs this command:"),
+                &system::lock_all_command(),
+            ),
+        }
     });
     cb!(on_update_check, |ui, st| { check_updates(&ui, st); });
     cb!(on_update_install, |ui, st, version: SharedString| { install_version(&ui, st, &version); });
@@ -1361,16 +1434,12 @@ fn wire(ui: &MainWindow, st: &St) {
             "author" => lockdot_core::AUTHOR_URL.to_string(),
             _ => return,
         };
-        system::open_url(&url);
+        open_link(&ui, &url);
         toast(&ui, st, "Opening in your browser");
     });
-    cb!(on_copy_text, |ui, st, text: SharedString| {
-        if system::copy_text(&text) {
-            toast(&ui, st, "Copied");
-        } else {
-            toast(&ui, st, "Couldn't copy. Please write it down.");
-        }
-    });
+    // The copy itself happens in Slint (CodeBox.copy-all), which uses the
+    // window's own clipboard; this only confirms it.
+    cb!(on_copy_text, |ui, st, _text: SharedString| { toast(&ui, st, "Copied"); });
     cb!(on_clear_activity, |ui, _st| {
         audit::clear();
         if let Ok(rd) = std::fs::read_dir(paths::intruder_dir()) {

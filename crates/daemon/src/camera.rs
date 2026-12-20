@@ -21,30 +21,15 @@ pub fn capture_async(app: Option<String>) {
                     }
                 }
             }
-            Err(e) => lockdot_core::audit::log("intruder", app.as_deref(), Some(&format!("no photo: {e}"))),
+            // Its own kind, so Activity never shows a photo that wasn't taken.
+            Err(e) => lockdot_core::audit::log("intruder-failed", app.as_deref(), Some(&e)),
         }
     });
 }
 
 #[cfg(target_os = "linux")]
 fn capture(file: &std::path::Path) -> Result<(), String> {
-    use std::process::{Command, Stdio};
-    let dev = (0..4).map(|i| format!("/dev/video{i}")).find(|d| std::path::Path::new(d).exists())
-        .ok_or("no webcam found")?;
-    let out = file.to_string_lossy().to_string();
-    let attempts: Vec<(&str, Vec<String>)> = vec![
-        ("ffmpeg", vec!["-loglevel".into(), "quiet".into(), "-f".into(), "v4l2".into(), "-i".into(), dev.clone(),
-            "-frames:v".into(), "1".into(), "-y".into(), out.clone()]),
-        ("fswebcam", vec!["-q".into(), "-d".into(), dev.clone(), "--no-banner".into(), "-r".into(), "640x480".into(), out.clone()]),
-    ];
-    for (prog, args) in attempts {
-        let ok = Command::new(prog).args(&args).stdout(Stdio::null()).stderr(Stdio::null())
-            .status().map(|s| s.success()).unwrap_or(false);
-        if ok && file.exists() {
-            return Ok(());
-        }
-    }
-    Err("install ffmpeg or fswebcam for intruder photos".into())
+    crate::v4l2::capture(file)
 }
 
 #[cfg(any(windows, target_os = "macos"))]

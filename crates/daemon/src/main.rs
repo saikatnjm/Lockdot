@@ -6,6 +6,8 @@
 
 mod bio;
 mod camera;
+#[cfg(target_os = "linux")]
+mod v4l2;
 mod engine;
 mod events;
 mod os;

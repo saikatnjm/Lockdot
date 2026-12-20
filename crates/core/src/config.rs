@@ -145,26 +145,63 @@ impl Default for Config {
 }
 
 impl Config {
-    pub fn load() -> Config {
+    /// The config on disk: `Ok(None)` if there is no file yet, `Err` if a file
+    /// exists but can't be read or parsed.
+    fn read_disk() -> Result<Option<Config>, String> {
         let path = crate::paths::config_file();
-        match std::fs::read_to_string(&path) {
-            Ok(s) => match toml::from_str::<Config>(&s) {
-                Ok(mut c) => {
-                    c.fix_up();
-                    c
+        let s = match std::fs::read_to_string(&path) {
+            Ok(s) => s,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(e) => return Err(format!("Couldn't read your settings file {}: {e}", path.display())),
+        };
+        match toml::from_str::<Config>(&s) {
+            Ok(mut c) => {
+                c.fix_up();
+                Ok(Some(c))
+            }
+            Err(e) => {
+                // One backup per distinct broken file, so a later failure never
+                // overwrites the copy of an earlier one.
+                use std::hash::{Hash, Hasher};
+                let mut h = std::collections::hash_map::DefaultHasher::new();
+                s.hash(&mut h);
+                let backup = path.with_extension(format!("broken-{:08x}.toml", h.finish() as u32));
+                if !backup.exists() {
+                    let _ = std::fs::copy(&path, &backup);
                 }
-                Err(e) => {
-                    log::error!("config parse error, keeping a backup: {e}");
-                    let _ = std::fs::copy(&path, path.with_extension("broken.toml"));
-                    Config::default()
-                }
-            },
-            Err(_) => Config::default(),
+                let why = e.to_string();
+                let why = why.lines().next().unwrap_or("unreadable");
+                Err(format!("Your settings file is damaged ({why}). A copy is at {}", backup.display()))
+            }
         }
     }
 
+    /// Defaults if the file is missing or unusable. An unusable file is left
+    /// alone: `save()` refuses to overwrite it (see `load_problem`).
+    pub fn load() -> Config {
+        match Self::read_disk() {
+            Ok(c) => c.unwrap_or_default(),
+            Err(e) => {
+                log::error!("{e}");
+                Config::default()
+            }
+        }
+    }
+
+    /// Why the settings file on disk can't be used, if it exists but is unreadable.
+    pub fn load_problem() -> Option<String> {
+        Self::read_disk().err()
+    }
+
     /// Atomic save with owner-only permissions.
+    /// Never replaces a settings file that exists but can't be read: that would
+    /// wipe the user's PIN, locked apps and profiles.
     pub fn save(&self) -> std::io::Result<()> {
+        if let Err(e) = Self::read_disk() {
+            return Err(std::io::Error::other(format!(
+                "{e}. Lockdot won't overwrite it. Fix the file, or delete it to start over."
+            )));
+        }
         crate::paths::ensure_dirs()?;
         let path = crate::paths::config_file();
         let tmp = path.with_extension("toml.tmp");
@@ -286,6 +323,44 @@ fn toggle(list: &mut Vec<String>, id: &str, on: bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The only test that touches the config file, so setting the env var is safe.
+    #[test]
+    fn unreadable_file_is_never_overwritten() {
+        let dir = std::env::temp_dir().join(format!("lockdot-cfg-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        unsafe { std::env::set_var("LOCKDOT_CONFIG_DIR", &dir) };
+        let path = crate::paths::config_file();
+
+        // No file yet: defaults, and saving works.
+        assert!(Config::load_problem().is_none());
+        let mut good = Config::default();
+        good.secret_hash = Some("hash".into());
+        good.save().unwrap();
+        assert!(Config::load().is_set_up());
+
+        // Damaged file: defaults in memory, but the file and a backup stay put.
+        std::fs::write(&path, "secret_hash = [oops").unwrap();
+        assert!(!Config::load().is_set_up());
+        assert!(Config::load_problem().unwrap().contains("damaged"));
+        assert!(Config::default().save().is_err());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "secret_hash = [oops");
+        let backups = || std::fs::read_dir(&dir).unwrap().flatten()
+            .filter(|e| e.file_name().to_string_lossy().contains("broken-")).count();
+        assert_eq!(backups(), 1);
+        Config::load();
+        assert_eq!(backups(), 1, "same broken file: no extra backup");
+
+        // Unreadable file (a directory in its place stands in for EACCES/EIO).
+        std::fs::remove_file(&path).unwrap();
+        std::fs::create_dir(&path).unwrap();
+        assert!(Config::load_problem().unwrap().contains("Couldn't read"));
+        assert!(Config::default().save().is_err());
+        assert!(path.is_dir());
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     fn rule(id: &str) -> AppRule {
         AppRule { id: id.into(), name: id.into(), icon: None, matcher: Matcher::default(), schedule: None, relock_minutes: None, lock: None }

@@ -10,7 +10,8 @@ W, H = 460, 820
 SCREENS = [
     dict(id="apps", title="Apps: choose what to lock", img="apps", items=[
         (400, 95, "Status card", "Green means protection is on. It shows how many apps are locked and which profile is on. "
-                                 "<b>Lock again</b> appears here while a locked app is open and unlocked."),
+                                 "While locked apps you unlocked are still open, it lists them under <b>Unlocked right now</b>, "
+                                 "and <b>Lock them now</b> locks them at once."),
         (330, 176, "Profiles: Personal, Work, Guest", "Each profile is its own list of locked apps. Tap one to switch. "
                                                       "<b>Guest</b> locks every app from every profile at once: use it before you hand your computer to someone. "
                                                       "Going into Guest needs no PIN; leaving it does."),
@@ -56,10 +57,11 @@ SCREENS = [
         (300, 550, "Decoy screen", "Locked apps first look frozen (see above)."),
         (300, 618, "Start when I log in", "Protection turns on by itself every time you log in."),
         (240, 660, "Pause protection", "Everything unlocks for 15 minutes or an hour, then locks again by itself. <b>Resume</b> on the green card ends it early."),
-        (300, 726, "Strict mode (Linux)", "Optional: blocks locked apps before they even start. Turn on once with <code>sudo lockdot-helper install</code>."),
+        (300, 726, "Strict mode (Linux)", "Optional: blocks locked apps before they even start. <b>Turn on</b> shows the one command to run in a terminal: <code>sudo lockdot-helper install</code>."),
     ]),
     dict(id="more", title="Security: shortcut, look, quit", img="security-3", items=[
-        (300, 524, "Keyboard shortcut", "<b>Add</b> sets Ctrl+Alt+K (GNOME) to lock your unlocked apps again, from anywhere."),
+        (300, 524, "Keyboard shortcut", "<b>Add</b> sets Ctrl+Alt+K (GNOME) to lock your unlocked apps again, from anywhere. "
+                                           "On other desktops, Windows and macOS it shows the command to copy into your keyboard settings."),
         (300, 630, "Appearance", "System follows your computer's light or dark mode. Or pick Light or Dark."),
         (300, 708, "Quit Lockdot", "Stops protection completely until you turn it on again. Asks for your PIN. Closing the window does <b>not</b> stop protection."),
     ]),

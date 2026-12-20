@@ -107,6 +107,10 @@ export global Ui {
 
     // Sheets: "" | "change" | "recovery"
     in-out property <string> sheet;
+    // The "copy" sheet: something Lockdot couldn't do for you, to do by hand.
+    in-out property <string> copy-title;
+    in-out property <string> copy-message;
+    in-out property <string> copy-value;
     in-out property <int> change-step: 0;
     in-out property <string> change-title: "New unlock method";
 
@@ -158,6 +162,7 @@ export global Ui {
     callback start-engine();
     callback quit-engine();
     callback add-shortcut();
+    callback strict-help();
     callback open-url(string);
     // Updates
     in-out property <string> update-status: "Not checked yet";

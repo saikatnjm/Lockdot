@@ -13,6 +13,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from e2e import rpc, build_fake_app, App, wait_for  # noqa: E402
 
 BIN = os.path.abspath(sys.argv[1])
+VERSION = next(l.split('"')[1] for l in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Cargo.toml"))
+               if l.startswith("version"))
 UI = os.path.join(BIN, "lockdot")
 ENGINE = os.path.join(BIN, "lockdotd")
 SHOTS = os.environ.get("UI_SHOTS") or tempfile.mkdtemp(prefix="lockdot-shots-")
@@ -67,6 +69,12 @@ class Sandbox:
                         LOCKDOT_SOCKET=os.path.join(self.tmp, "e.sock"),
                         LOCKDOT_HEADLESS=os.path.join(SHOTS, name))
         os.makedirs(self.env["LOCKDOT_CONFIG_DIR"])
+        # Links go to a fake opener that records them (the real path runs, no browser opens).
+        self.opened = os.path.join(self.tmp, "opened.txt")
+        self.env["LOCKDOT_OPENER"] = self.script("opener.sh", f'#!/bin/sh\necho "$1" >> "{self.opened}"\n', executable=True)
+        # Login items go to a throw-away folder (the real code writes them).
+        self.autostart = os.path.join(self.tmp, "autostart", "lockdotd.desktop")
+        self.env["LOCKDOT_AUTOSTART_DIR"] = os.path.dirname(self.autostart)
         self.engine = None
 
     def configure(self, lock_type="pin", secret="2468", fake=""):
@@ -80,11 +88,16 @@ class Sandbox:
         self.engine = subprocess.Popen([ENGINE], env=self.env, stderr=open(os.path.join(self.tmp, "engine.log"), "w"))
         assert wait_for(lambda: rpc(self.env["LOCKDOT_SOCKET"], {"t": "status"}, 1) is not None, 10), "engine did not start"
 
-    def script(self, name, text):
+    def script(self, name, text, executable=False):
         p = os.path.join(self.tmp, name)
         with open(p, "w") as f:
             f.write(text)
+        if executable:
+            os.chmod(p, 0o755)
         return p
+
+    def opened_links(self):
+        return open(self.opened).read().split() if os.path.exists(self.opened) else []
 
     def run_ui(self, script, args=(), timeout=120):
         env = dict(self.env, LOCKDOT_SCRIPT=self.script("s.txt", script))
@@ -155,6 +168,7 @@ expect Save your recovery code
 shot 04-recovery
 tap Copy code
 expect Copied
+clipboard XXXX-XXXX-XXXX-XXXX
 tap I saved it somewhere safe
 tap Continue
 expect Pick apps to lock
@@ -202,6 +216,12 @@ wait 200
 expect Opening in your browser
 """)
         check("first-run setup with PIN, keyboard, wrong confirm, recovery, finish", code == 0, out)
+        entry = open(sb.autostart).read() if os.path.exists(sb.autostart) else ""
+        check("setup adds the login item that starts the engine", "Exec=" in entry and "lockdotd" in entry
+              and "Hidden=true" not in entry, entry)
+        links = sb.opened_links()
+        check("About links reach the opener", len(links) == 6 and any("under-the-hood" in l for l in links)
+              and any("buymeacoffee" in l for l in links), str(links))
         cfg = open(os.path.join(sb.env["LOCKDOT_CONFIG_DIR"], "config.toml")).read()
         check("setup saved a PIN hash and recovery hash", "secret_hash" in cfg and "recovery_hash" in cfg and "pin_length = 4" in cfg, cfg[:300])
         check("setup started the engine", sb.status() is not None)
@@ -317,6 +337,9 @@ expect Enter your PIN to make a new recovery code
 type 2468
 wait 500
 expect Your new recovery code
+tap Copy
+expect Copied
+clipboard XXXX-XXXX-XXXX-XXXX
 tap Done
 """)
         check("with PIN gate off: changing PIN or recovery code still asks; Escape goes back", code == 0, out)
@@ -339,6 +362,20 @@ def scenario_lock_screen(fake):
             ran = wait_for(app.running, 25)
             check(f"lock screen ({kind}): app frozen, then unlocked from the lock screen", frozen and ran,
                   open(os.path.join(sb.tmp, "engine.log")).read()[-800:])
+            if kind == "pin" and ran:
+                # The status card names the unlocked app; its button locks it again.
+                code, out = sb.run_ui(f"""
+type {secret}
+wait 1500
+expect Lock them now
+shot 03-unlocked-card
+tap Lock them now
+wait 1500
+absent Lock them now
+shot 04-locked-again
+""")
+                check("status card: lists the unlocked app, Lock them now freezes it again",
+                      code == 0 and wait_for(app.frozen, 5), out)
             app.kill()
         finally:
             sb.close()
@@ -526,6 +563,194 @@ def scenario_tray_quit_with_window_open():
     finally:
         sb.close()
 
+def scenario_failed_intruder_photo():
+    """A photo that couldn't be taken shows as such, with the reason (new and old log format)."""
+    sb = Sandbox("intruder-failed")
+    sb.configure()
+    data = sb.env["LOCKDOT_DATA_DIR"]
+    os.makedirs(data, exist_ok=True)
+    with open(os.path.join(data, "activity.jsonl"), "w") as f:
+        f.write(json.dumps({"ts": "2026-01-02 10:00:00", "kind": "intruder", "app": "Old App",
+                            "detail": "no photo: install ffmpeg or fswebcam for intruder photos"}) + "\n")
+        f.write(json.dumps({"ts": "2026-01-02 10:05:00", "kind": "intruder-failed", "app": "New App",
+                            "detail": "no webcam found"}) + "\n")
+    sb.start_engine()
+    try:
+        code, out = sb.run_ui("""
+type 2468
+wait 600
+tap Activity
+wait 400
+expect No intruder photo
+expect New App · no webcam found
+expect Old App · install ffmpeg or fswebcam for intruder photos
+absent Intruder photo
+shot 01-activity
+dragin New App · no webcam found; 2,7 260,7
+key Ctrl+C
+clipboardhas no webcam found
+""")
+        check("Activity: a photo that wasn't taken says why (and the reason can be selected and copied)", code == 0, out)
+    finally:
+        sb.close()
+
+def scenario_link_and_shortcut_fallbacks():
+    """No browser opener / no GNOME: say so and offer the link or command to copy."""
+    sb = Sandbox("fallbacks")
+    sb.configure()
+    sb.env["LOCKDOT_OPENER"] = "/nonexistent/opener"
+    sb.env["LOCKDOT_GSETTINGS"] = "/nonexistent/gsettings"
+    sb.start_engine()
+    try:
+        code, out = sb.run_ui(f"""
+type 2468
+wait 600
+tap About
+wait 300
+dragin Version {VERSION}; 0,8 420,8
+key Ctrl+C
+clipboardhas Version {VERSION}
+scroll 230 500 -3000
+wait 300
+tap Website
+wait 800
+expect Couldn't open your browser
+expect Copy the link and paste it into your browser.
+shot 01-link-fallback
+tap Copy
+expect Copied
+clipboardhas https://saikatnjm.github.io/Lockdot/
+tap Done
+wait 300
+tap Security
+wait 300
+scroll 230 500 -3000
+wait 300
+tap Add
+wait 300
+expect Add the shortcut yourself
+expect Your desktop doesn't have GNOME's settings tool. In your system's keyboard settings, make a shortcut that runs this command:
+shot 02-shortcut-fallback
+tap Copy
+clipboardhas lock-all
+tap Done
+""")
+        check("no opener / no GNOME: the link and the shortcut command are offered to copy", code == 0, out)
+    finally:
+        sb.close()
+
+def scenario_shortcut_added():
+    """With GNOME's settings tool, the shortcut is written (to a fake gsettings here)."""
+    sb = Sandbox("shortcut")
+    sb.configure()
+    log = os.path.join(sb.tmp, "gsettings.log")
+    sb.env["LOCKDOT_GSETTINGS"] = sb.script("gsettings.sh", f"""#!/bin/sh
+printf '%s|' "$@" >> "{log}"; echo >> "{log}"
+[ "$1" = get ] && echo "['/org/x/custom0/']"
+exit 0
+""", executable=True)
+    sb.start_engine()
+    try:
+        code, out = sb.run_ui("""
+type 2468
+wait 600
+tap Security
+wait 300
+scroll 230 500 -3000
+wait 300
+tap Add
+wait 300
+expect Shortcut added: Ctrl+Alt+K locks all apps
+""")
+        calls = open(log).read() if os.path.exists(log) else ""
+        check("Add shortcut writes the GNOME keybinding", code == 0
+              and "custom-keybindings|['/org/x/custom0/', '/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/lockdot/']" in calls
+              and "binding|<Control><Alt>k|" in calls and "lock-all" in calls, out + "\n" + calls)
+    finally:
+        sb.close()
+
+def scenario_start_at_login():
+    """The switch changes the real login item, and stays put (with a reason) when that fails."""
+    sb = Sandbox("autostart")
+    sb.configure()
+    sb.start_engine()
+    cfg = os.path.join(sb.env["LOCKDOT_CONFIG_DIR"], "config.toml")
+    try:
+        code, out = sb.run_ui("""
+type 2468
+wait 600
+tap Security
+wait 300
+scroll 230 500 -900
+wait 300
+tap Start when I log in
+wait 400
+shot 01-off
+""")
+        entry = open(sb.autostart).read() if os.path.exists(sb.autostart) else ""
+        check("turning off start at login hides the login item", code == 0 and "Hidden=true" in entry
+              and "start_on_login = false" in open(cfg).read(), out + entry)
+        # Now make the folder impossible to write: the switch must not claim success.
+        blocker = os.path.join(sb.tmp, "blocker")
+        open(blocker, "w").close()
+        sb.env["LOCKDOT_AUTOSTART_DIR"] = os.path.join(blocker, "autostart")
+        code, out = sb.run_ui("""
+type 2468
+wait 600
+tap Security
+wait 300
+scroll 230 500 -900
+wait 300
+tap Start when I log in
+wait 400
+shot 02-failed
+""")
+        check("when the login item can't be written, start at login stays off", code == 0
+              and "start_on_login = false" in open(cfg).read(), out)
+    finally:
+        sb.close()
+
+def scenario_engine_fails_to_start():
+    """An engine that exits at once is reported, not silently ignored."""
+    sb = Sandbox("engine-fails")
+    sb.configure()
+    sb.env["LOCKDOT_ENGINE"] = shutil.which("false")
+    try:
+        code, out = sb.run_ui("""
+wait 1500
+expect Protection didn't start: the engine stopped right away (exit code 1).
+shot 01-engine-failed
+""")
+        check("an engine that won't start is reported", code == 0, out)
+    finally:
+        sb.close()
+
+def scenario_strict_mode_command():
+    """Strict mode's command is offered to copy (it needs a terminal for sudo)."""
+    sb = Sandbox("strict")
+    sb.configure()
+    sb.start_engine()
+    try:
+        code, out = sb.run_ui("""
+type 2468
+wait 600
+tap Security
+wait 300
+scroll 230 500 -900
+wait 300
+tap Turn on
+wait 300
+expect Turn on strict mode
+shot 01-strict
+tap Copy
+clipboardhas sudo
+clipboardhas lockdot-helper
+clipboardhas install
+""")
+        check("strict mode: Turn on shows the sudo command to copy", code == 0, out)
+    finally:
+        sb.close()
+
 def main():
     tmp = tempfile.mkdtemp(prefix="lockdot-ui-fake-")
     fake = build_fake_app(tmp)
@@ -540,6 +765,12 @@ def main():
     scenario_updates()
     scenario_single_window()
     scenario_tray_quit_with_window_open()
+    scenario_failed_intruder_photo()
+    scenario_link_and_shortcut_fallbacks()
+    scenario_shortcut_added()
+    scenario_start_at_login()
+    scenario_engine_fails_to_start()
+    scenario_strict_mode_command()
     shutil.rmtree(tmp, ignore_errors=True)
     failed = [n for n, ok in results if not ok]
     print(f"\n{len(results) - len(failed)}/{len(results)} passed. Screenshots: {SHOTS}")

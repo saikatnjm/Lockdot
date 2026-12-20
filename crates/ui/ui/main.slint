@@ -1,7 +1,7 @@
 // The main Lockdot window: status, profiles, Apps / Security / Activity / About.
 import { Theme } from "theme.slint";
 import { Ui, AppItem } from "state.slint";
-import { Icon, Button, Card, Toggle, AppIcon, LinkText, Row, Divider, SectionTitle, Segmented, Chip } from "widgets.slint";
+import { Icon, Button, Card, CodeBox, CopyBlock, SelectableText, Toggle, AppIcon, LinkText, Row, Divider, SectionTitle, Segmented, Chip } from "widgets.slint";
 import { SetupView, GateView, EntryPanel, AppList } from "setup.slint";
 import { LineEdit, ScrollView, Palette } from "std-widgets.slint";
 
@@ -59,7 +59,7 @@ component StatusCard inherits Rectangle {
             border-radius: 18px;
             background: sta.has-hover ? root.fg.with-alpha(0.25) : root.fg.with-alpha(0.16);
             lbl := Text {
-                text: Ui.status-kind == 0 ? "Lock again" : Ui.status-kind == 1 ? "Resume" : "Turn on";
+                text: Ui.status-kind == 0 ? "Lock them now" : Ui.status-kind == 1 ? "Resume" : "Turn on";
                 color: root.fg;
                 font-size: 13px;
                 font-weight: 700;
@@ -141,6 +141,8 @@ component AppsTab inherits VerticalLayout {
 }
 
 component SecurityTab inherits ScrollView {
+    // Lay content out at the visible width (wrap, never overflow sideways).
+    content-width: self.visible-width;
     VerticalLayout {
         alignment: start;
         spacing: 10px;
@@ -316,7 +318,8 @@ component SecurityTab inherits ScrollView {
                     icon: @image-url("icons/power.svg");
                     tg7 := Toggle {
                         y: (parent.height - self.height) / 2;
-                        checked: Ui.start-on-login;
+                        // Two-way, so the switch flips back if the system refuses.
+                        checked <=> Ui.start-on-login;
                         toggled(v) => { Ui.setting-bool("start_on_login", v); }
                     }
                 }
@@ -352,10 +355,18 @@ component SecurityTab inherits ScrollView {
                     title: Ui.helper-active ? "Strict mode is on" : "Strict mode (optional)";
                     subtitle: Ui.helper-active
                         ? "Locked apps are blocked before they even start."
-                        : "Block locked apps before they start. Run once in a terminal: sudo lockdot-helper install";
+                        : "Block locked apps before they start. Needs one command in a terminal.";
                     has-icon: true;
                     icon: @image-url("icons/bolt.svg");
                     icon-tint: Ui.helper-active ? Theme.success : Theme.sub;
+                    Button {
+                        y: (parent.height - self.height) / 2;
+                        height: 34px;
+                        text: Ui.helper-active ? "Turn off" : "Turn on";
+                        primary: false;
+                        font-size: 13px;
+                        clicked => { Ui.strict-help(); }
+                    }
                 }
             }
         }
@@ -364,13 +375,13 @@ component SecurityTab inherits ScrollView {
         Card {
             Row {
                 title: "Keyboard shortcut";
-                subtitle: Ui.is-linux ? "Ctrl+Alt+K locks your unlocked apps again (GNOME). Other desktops: run \"lockdot lock-all\"." : "Make a shortcut that runs: lockdot lock-all";
+                subtitle: Ui.is-linux ? "Ctrl+Alt+K locks your unlocked apps again (GNOME)." : "A keyboard shortcut that locks your unlocked apps again.";
                 has-icon: true;
                 icon: @image-url("icons/bolt.svg");
-                if Ui.is-linux: Button {
+                Button {
                     y: (parent.height - self.height) / 2;
                     height: 34px;
-                    text: "Add";
+                    text: Ui.is-linux ? "Add" : "Set up";
                     primary: false;
                     font-size: 13px;
                     clicked => { Ui.add-shortcut(); }
@@ -402,6 +413,8 @@ component SecurityTab inherits ScrollView {
 }
 
 component ActivityTab inherits ScrollView {
+    // Lay content out at the visible width (wrap, never overflow sideways).
+    content-width: self.visible-width;
     VerticalLayout {
         alignment: start;
         spacing: 10px;
@@ -447,6 +460,7 @@ component ActivityTab inherits ScrollView {
                     Row {
                         title: a.title;
                         subtitle: a.detail;
+                        selectable-subtitle: true;
                         has-icon: true;
                         icon: a.icon;
                         icon-tint: a.tint;
@@ -464,6 +478,8 @@ component ActivityTab inherits ScrollView {
 }
 
 component AboutTab inherits ScrollView {
+    // Lay content out at the visible width (wrap, never overflow sideways).
+    content-width: self.visible-width;
     VerticalLayout {
         alignment: start;
         spacing: 12px;
@@ -474,7 +490,7 @@ component AboutTab inherits ScrollView {
             Image { source: @image-url("logo.svg"); width: 80px; height: 80px; }
         }
         Text { text: "Lockdot"; color: Theme.text; font-size: 24px; font-weight: 800; horizontal-alignment: center; }
-        Text { text: "Version " + Ui.version; color: Theme.sub; font-size: 13px; horizontal-alignment: center; }
+        SelectableText { text: "Version " + Ui.version; font-size: 13px; horizontal-alignment: center; }
         Text {
             text: "Phone-style app lock for your computer. Free and open source. Works offline, with no account, cloud or tracking. It goes online only when you check for updates.";
             color: Theme.sub;
@@ -529,6 +545,7 @@ component AboutTab inherits ScrollView {
                 Row {
                     title: Ui.update-latest != "" ? "Lockdot " + Ui.update-latest + " is available" : "Software update";
                     subtitle: Ui.update-busy ? "Working…" : Ui.update-status;
+                    selectable-subtitle: true;
                     has-icon: true;
                     icon: @image-url("icons/bolt.svg");
                     Button {
@@ -553,7 +570,7 @@ component AboutTab inherits ScrollView {
                     padding-bottom: 12px;
                     spacing: 4px;
                     Text { text: "What's new"; color: Theme.text; font-size: 12px; font-weight: 700; }
-                    Text { text: Ui.update-notes; color: Theme.sub; font-size: 12px; wrap: word-wrap; }
+                    SelectableText { text: Ui.update-notes; }
                     Text { text: "Updating is up to you. Nothing changes until you tap Update now."; color: Theme.sub; font-size: 11px; wrap: word-wrap; }
                 }
                 Divider { }
@@ -625,8 +642,8 @@ component AboutTab inherits ScrollView {
                 VerticalLayout {
                     alignment: center;
                     horizontal-stretch: 1;
-                    Text { text: "Enjoying Lockdot?"; color: Theme.text; font-weight: 700; }
-                    Text { text: "A coffee keeps the sloth coding."; color: Theme.sub; font-size: 12px; }
+                    Text { text: "Enjoying Lockdot?"; color: Theme.text; font-weight: 700; wrap: word-wrap; }
+                    Text { text: "A coffee keeps the sloth coding."; color: Theme.sub; font-size: 12px; wrap: word-wrap; }
                 }
                 Button {
                     y: (parent.height - self.height) / 2;
@@ -665,6 +682,7 @@ component Sheet inherits Rectangle {
                     vertical-alignment: center;
                     horizontal-stretch: 1;
                     overflow: elide;
+                    wrap: word-wrap;
                 }
                 Rectangle {
                     width: 34px;
@@ -739,6 +757,7 @@ export component MainWindow inherits Window {
                 font-weight: 800;
                 vertical-alignment: center;
                 horizontal-stretch: 1;
+                wrap: word-wrap;
             }
         }
 
@@ -752,7 +771,7 @@ export component MainWindow inherits Window {
                 padding: 12px;
                 spacing: 10px;
                 Icon { source: @image-url("icons/info.svg"); tint: Theme.danger; width: 18px; height: 18px; }
-                Text { text: Ui.tamper; color: Theme.text; font-size: 12px; wrap: word-wrap; horizontal-stretch: 1; }
+                SelectableText { text: Ui.tamper; color: Theme.text; horizontal-stretch: 1; }
             }
         }
 
@@ -901,7 +920,7 @@ export component MainWindow inherits Window {
                 }
             }
         }
-        if Ui.detail-error != "": Text { text: Ui.detail-error; color: Theme.danger; font-size: 13px; }
+        if Ui.detail-error != "": SelectableText { text: Ui.detail-error; color: Theme.danger; font-size: 13px; }
         Button {
             text: "Save";
             clicked => { Ui.detail-save(); }
@@ -930,10 +949,9 @@ export component MainWindow inherits Window {
     if Ui.sheet == "versions": Sheet {
         title: "Versions";
         close => { Ui.sheet = ""; }
-        if Ui.versions.length == 0: Text {
+        if Ui.versions.length == 0: SelectableText {
             text: Ui.update-busy ? "Looking for versions…" : Ui.update-status;
-            color: Theme.sub;
-            wrap: word-wrap;
+            font-size: 14px;
         }
         if Ui.versions.length > 0: Card {
             VerticalLayout {
@@ -952,13 +970,10 @@ export component MainWindow inherits Window {
                             clicked => { Ui.update-install(v.version); }
                         }
                     }
-                    Text {
-                        x: 16px;
-                        width: parent.width - 32px;
-                        text: v.notes;
-                        color: Theme.sub;
-                        font-size: 12px;
-                        wrap: word-wrap;
+                    HorizontalLayout {
+                        padding-left: 16px;
+                        padding-right: 16px;
+                        SelectableText { text: v.notes; }
                     }
                     Rectangle { height: 10px; }
                 }
@@ -980,17 +995,10 @@ export component MainWindow inherits Window {
             color: Theme.sub;
             wrap: word-wrap;
         }
-        Card {
+        code := CodeBox {
             height: 64px;
-            Text {
-                text: Ui.recovery-code;
-                color: Theme.text;
-                font-size: 20px;
-                font-family: "monospace";
-                font-weight: 700;
-                horizontal-alignment: center;
-                vertical-alignment: center;
-            }
+            code: Ui.recovery-code;
+            font-size: 20px;
         }
         HorizontalLayout {
             spacing: 10px;
@@ -999,7 +1007,29 @@ export component MainWindow inherits Window {
                 primary: false;
                 has-icon: true;
                 icon: @image-url("icons/copy.svg");
-                clicked => { Ui.copy-text(Ui.recovery-code); }
+                clicked => { code.copy-all(); Ui.copy-text(Ui.recovery-code); }
+            }
+            Button { text: "Done"; clicked => { Ui.sheet = ""; } }
+        }
+    }
+
+    if Ui.sheet == "copy": Sheet {
+        title: Ui.copy-title;
+        close => { Ui.sheet = ""; }
+        Text {
+            text: Ui.copy-message;
+            color: Theme.sub;
+            wrap: word-wrap;
+        }
+        block := CopyBlock { text: Ui.copy-value; }
+        HorizontalLayout {
+            spacing: 10px;
+            Button {
+                text: "Copy";
+                primary: false;
+                has-icon: true;
+                icon: @image-url("icons/copy.svg");
+                clicked => { block.copy-all(); Ui.copy-text(Ui.copy-value); }
             }
             Button { text: "Done"; clicked => { Ui.sheet = ""; } }
         }
@@ -1012,7 +1042,7 @@ export component MainWindow inherits Window {
         height: max(40px, tt.preferred-height + 20px);
         border-radius: 20px;
         background: Theme.dark ? #F3F4F6 : #111827;
-        tt := Text {
+        tt := SelectableText {
             x: 18px;
             width: parent.width - 36px;
             text: Ui.toast;

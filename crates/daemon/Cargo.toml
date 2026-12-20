@@ -35,4 +35,7 @@ block2 = "0.6"
 
 [target.'cfg(any(windows, target_os = "macos"))'.dependencies]
 nokhwa = { version = "0.10", features = ["input-native"] }
+
+[target.'cfg(any(target_os = "linux", windows, target_os = "macos"))'.dependencies]
+# Intruder photos: JPEG encoding (Linux webcams that only send YUYV) and saving.
 image = { version = "0.25", default-features = false, features = ["jpeg"] }

@@ -185,7 +185,7 @@ page("guide", "How Lockdot works: every button explained, with pictures | Lockdo
      + [(f'{sc["title"]}|{sc["id"]}', g_screen(sc)) for sc in G_SCREENS]
      + [(f"{G_TRAY[0]}|tray", f"<p>{G_TRAY[1]}</p>" + G_JS)],
      [("Do I need to use all of this?", "No. Lock a few apps and you're done. Everything else is optional."),
-      ("What's the difference between Lock all and Lock again?", "Lock all switches every app in a list to locked, for good. Lock again only re-locks apps you unlocked a moment ago; your list doesn't change."),
+      ("What's the difference between Lock all and Lock them now?", "Lock all switches every app in a list to locked, for good. Lock them now only re-locks the apps you unlocked that are still open; your list doesn't change."),
       ("Does closing the window turn Lockdot off?", "No. Protection keeps running in the background. Only Quit Lockdot, with your PIN, stops it.")],
      keywords=["lockdot guide", "how to use lockdot", "app lock help"])
 

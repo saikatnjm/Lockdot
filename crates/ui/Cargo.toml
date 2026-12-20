@@ -49,7 +49,6 @@ section = "utils"
 priority = "optional"
 depends = "$auto"
 recommends = "fprintd"
-suggests = "ffmpeg"
 assets = [
   ["target/release/lockdot", "usr/bin/", "755"],
   ["target/release/lockdotd", "usr/bin/", "755"],

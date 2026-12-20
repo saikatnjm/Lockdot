@@ -1,6 +1,6 @@
 // The phone-style full-screen lock screen shown when a locked app starts.
 import { Theme } from "theme.slint";
-import { Icon, AppIcon } from "widgets.slint";
+import { Icon, AppIcon, SelectableText } from "widgets.slint";
 import { SecretEntry } from "secret.slint";
 import { LineEdit, Palette } from "std-widgets.slint";
 
@@ -240,6 +240,7 @@ export component LockWindow inherits Window {
                     font-size: 20px;
                     font-weight: 700;
                     horizontal-alignment: center;
+                    wrap: word-wrap;
                 }
                 Text {
                     text: "Type the code you saved when you set up Lockdot, then choose a new PIN.";
@@ -263,7 +264,7 @@ export component LockWindow inherits Window {
                     text <=> root.new-pin2;
                     accepted => { root.recover(); }
                 }
-                if root.recovery-error != "": Text {
+                if root.recovery-error != "": SelectableText {
                     text: root.recovery-error;
                     color: #FCA5A5;
                     font-size: 13px;

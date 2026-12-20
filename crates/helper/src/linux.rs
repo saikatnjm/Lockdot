@@ -75,9 +75,19 @@ fn is_root() -> bool {
     unsafe { libc::geteuid() == 0 }
 }
 
+/// Runs `systemctl` and says whether it worked (not just whether it started).
+fn systemctl(args: &[&str]) -> bool {
+    std::process::Command::new("systemctl").args(args).status().is_ok_and(|s| s.success())
+}
+
 fn install() -> i32 {
     if !is_root() {
         eprintln!("Please run with sudo: sudo lockdot-helper install");
+        return 1;
+    }
+    // Strict mode is a systemd service; check before changing anything.
+    if !std::path::Path::new("/run/systemd/system").exists() {
+        eprintln!("Strict mode needs systemd, and this system doesn't use it. Lockdot still works without strict mode.");
         return 1;
     }
     let me = std::env::current_exe().unwrap_or_default();
@@ -102,19 +112,23 @@ fn install() -> i32 {
             eprintln!("Couldn't write {UNIT_PATH}: {e}");
             return 1;
         }
-    let ok = std::process::Command::new("systemctl").arg("daemon-reload").status().is_ok()
-        && std::process::Command::new("systemctl")
-            .args(["enable", "--now", "lockdot-helper.service"])
-            .status()
-            .map(|s| s.success())
-            .unwrap_or(false);
-    if ok {
-        println!("Strict mode is on. Locked apps are now blocked before they start.");
-        0
-    } else {
-        eprintln!("Couldn't start the service. Check: systemctl status lockdot-helper");
-        1
+    if !systemctl(&["daemon-reload"]) {
+        eprintln!("systemd couldn't reload its services. Check: systemctl daemon-reload");
+        return 1;
     }
+    if !systemctl(&["enable", "--now", "lockdot-helper.service"]) {
+        eprintln!("Couldn't start the service. Check: systemctl status lockdot-helper");
+        return 1;
+    }
+    // It can start and then fail at once (e.g. a kernel without fanotify):
+    // give it a moment, then check it's really running.
+    std::thread::sleep(std::time::Duration::from_millis(1500));
+    if !systemctl(&["is-active", "--quiet", "lockdot-helper.service"]) {
+        eprintln!("The service started but stopped again. See why: journalctl -u lockdot-helper -n 20");
+        return 1;
+    }
+    println!("Strict mode is on. Locked apps are now blocked before they start.");
+    0
 }
 
 fn uninstall() -> i32 {
@@ -122,9 +136,13 @@ fn uninstall() -> i32 {
         eprintln!("Please run with sudo: sudo lockdot-helper uninstall");
         return 1;
     }
-    let _ = std::process::Command::new("systemctl").args(["disable", "--now", "lockdot-helper.service"]).status();
+    let _ = systemctl(&["disable", "--now", "lockdot-helper.service"]);
+    if systemctl(&["is-active", "--quiet", "lockdot-helper.service"]) {
+        eprintln!("Couldn't stop the service. Try: systemctl stop lockdot-helper");
+        return 1;
+    }
     let _ = std::fs::remove_file(UNIT_PATH);
-    let _ = std::process::Command::new("systemctl").arg("daemon-reload").status();
+    let _ = systemctl(&["daemon-reload"]);
     let _ = std::fs::remove_file("/usr/local/bin/lockdot-helper");
     println!("Strict mode is off.");
     0

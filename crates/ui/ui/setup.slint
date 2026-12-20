@@ -1,7 +1,7 @@
 // First-run wizard and the PIN gate.
 import { Theme } from "theme.slint";
 import { Ui, AppItem } from "state.slint";
-import { Icon, Button, Card, Toggle, AppIcon, LinkText, Divider, SectionTitle } from "widgets.slint";
+import { Icon, Button, Card, CodeBox, Toggle, AppIcon, LinkText, Divider, SectionTitle } from "widgets.slint";
 import { SecretEntry } from "secret.slint";
 import { LineEdit, ListView, Palette } from "std-widgets.slint";
 
@@ -353,6 +353,7 @@ export component SetupView inherits Rectangle {
             font-size: 26px;
             font-weight: 800;
             horizontal-alignment: center;
+            wrap: word-wrap;
         }
         Text {
             text: "Lock any app with a PIN, pattern or fingerprint — just like on your phone.";
@@ -382,6 +383,7 @@ export component SetupView inherits Rectangle {
             font-size: 22px;
             font-weight: 700;
             horizontal-alignment: center;
+            wrap: word-wrap;
         }
         Text {
             text: "You can change this later. Fingerprint can be added on top.";
@@ -433,6 +435,7 @@ export component SetupView inherits Rectangle {
             font-size: 22px;
             font-weight: 700;
             horizontal-alignment: center;
+            wrap: word-wrap;
         }
         Text {
             text: "If you forget your PIN, this code is the only way back in. Write it down or keep it in your password manager. It is shown only once.";
@@ -441,18 +444,10 @@ export component SetupView inherits Rectangle {
             horizontal-alignment: center;
             wrap: word-wrap;
         }
-        Card {
+        code := CodeBox {
             height: 72px;
-            Text {
-                text: Ui.recovery-code;
-                color: Theme.text;
-                font-size: 22px;
-                font-family: "monospace";
-                font-weight: 700;
-                letter-spacing: 1px;
-                horizontal-alignment: center;
-                vertical-alignment: center;
-            }
+            code: Ui.recovery-code;
+            font-size: 22px;
         }
         HorizontalLayout {
             alignment: center;
@@ -461,7 +456,7 @@ export component SetupView inherits Rectangle {
                 primary: false;
                 has-icon: true;
                 icon: @image-url("icons/copy.svg");
-                clicked => { Ui.copy-text(Ui.recovery-code); }
+                clicked => { code.copy-all(); Ui.copy-text(Ui.recovery-code); }
             }
         }
         HorizontalLayout {
@@ -493,6 +488,7 @@ export component SetupView inherits Rectangle {
             color: Theme.text;
             font-size: 22px;
             font-weight: 700;
+            wrap: word-wrap;
         }
         Text {
             text: "Chats, mail, photos, browsers, banking — anything private.";
@@ -533,6 +529,7 @@ export component SetupView inherits Rectangle {
             font-size: 24px;
             font-weight: 800;
             horizontal-alignment: center;
+            wrap: word-wrap;
         }
         Text {
             text: "Locked apps now ask for your " + Ui.lock-type-name + " when they open. Lockdot starts by itself when you log in.";

@@ -9,12 +9,14 @@
 //!   drag x,y x,y ...    press, move through points, release (pattern drawing)
 //!   dragin <label>; x,y ...  same, relative to the element with that label
 //!   type <text>         type characters
-//!   key <Name>          Return | Escape | Backspace | Tab
+//!   key <Name>          Return | Escape | Backspace | Tab | Ctrl+C
 //!   scroll <x> <y> <dy> wheel scroll
 //!   wait <ms>
 //!   shot <name>         save <dir>/<name>.png
 //!   expect <text>       fail unless a visible element is labelled <text>
 //!   absent <text>       fail if one is
+//!   clipboard <shape>   fail unless the copied text matches (X = A-Z/0-9)
+//!   clipboardhas <text> fail unless the copied text contains <text>
 //!   echo <text>
 //!
 //! Exits 0 if every step passed, 1 otherwise.
@@ -58,6 +60,7 @@ struct Headless {
     quit: Arc<AtomicBool>,
     w: u32,
     h: u32,
+    clip: RefCell<String>,
 }
 
 /// Call before creating any window.
@@ -70,7 +73,7 @@ pub fn install() {
     let (tx, rx) = channel();
     let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
     window.set_size(PhysicalSize::new(w, h));
-    let p = Headless { window, tx, rx: RefCell::new(rx), quit: Arc::new(AtomicBool::new(false)), w, h };
+    let p = Headless { window, tx, rx: RefCell::new(rx), quit: Arc::new(AtomicBool::new(false)), w, h, clip: RefCell::default() };
     slint::platform::set_platform(Box::new(p)).expect("headless platform");
 }
 
@@ -94,6 +97,16 @@ pub fn register<T: ComponentHandle + 'static>(ui: &T) {
 impl Platform for Headless {
     fn create_window_adapter(&self) -> Result<Rc<dyn WindowAdapter>, slint::PlatformError> {
         Ok(self.window.clone())
+    }
+
+    fn set_clipboard_text(&self, text: &str, clipboard: slint::platform::Clipboard) {
+        if clipboard == slint::platform::Clipboard::DefaultClipboard {
+            *self.clip.borrow_mut() = text.to_string();
+        }
+    }
+
+    fn clipboard_text(&self, clipboard: slint::platform::Clipboard) -> Option<String> {
+        (clipboard == slint::platform::Clipboard::DefaultClipboard).then(|| self.clip.borrow().clone())
     }
 
     fn new_event_loop_proxy(&self) -> Option<Box<dyn EventLoopProxy>> {
@@ -217,6 +230,13 @@ impl Platform for Headless {
                         }
                         true
                     }
+                    "key" if rest.trim() == "Ctrl+C" => {
+                        let ctrl: slint::SharedString = Key::Control.into();
+                        win.dispatch_event(WindowEvent::KeyPressed { text: ctrl.clone() });
+                        key(&win, "c".into());
+                        win.dispatch_event(WindowEvent::KeyReleased { text: ctrl });
+                        true
+                    }
                     "key" => {
                         let k: slint::SharedString = match rest.trim() {
                             "Return" | "Enter" => Key::Return.into(),
@@ -249,6 +269,8 @@ impl Platform for Headless {
                     }
                     "expect" => pick(rest.trim(), None, w as f32, h as f32).is_some(),
                     "absent" => pick(rest.trim(), None, w as f32, h as f32).is_none(),
+                    "clipboard" => clip_matches(&self.clip.borrow(), rest.trim()),
+                    "clipboardhas" => self.clip.borrow().contains(rest.trim()),
                     _ => false,
                 };
                 if ok {
@@ -376,4 +398,14 @@ fn write_png(path: &std::path::Path, w: usize, h: usize, px: &[Rgb8Pixel]) -> st
     chunk(&mut out, b"IDAT", &z);
     chunk(&mut out, b"IEND", &[]);
     std::fs::write(path, out)
+}
+
+/// Tiny matcher for `clipboard`: `X` = A-Z or 0-9, anything else literal.
+/// Enough for the recovery-code shape (XXXX-XXXX-XXXX-XXXX) without a regex crate.
+fn clip_matches(text: &str, pat: &str) -> bool {
+    text.chars().count() == pat.chars().count()
+        && text.chars().zip(pat.chars()).all(|(t, p)| match p {
+            'X' => t.is_ascii_uppercase() || t.is_ascii_digit(),
+            _ => t == p,
+        })
 }
