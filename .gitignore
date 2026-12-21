@@ -1,2 +1,3 @@
 /target
 **/src_broken_ntfs/
+__pycache__/
