@@ -6,6 +6,8 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-21
+
 ### Fixed
 - A locked app always asks for the PIN when it starts, however it is started. Before, reopening it within two seconds of closing a copy that was open when the lock was turned on (or one unlocked with the PIN) skipped the PIN, as with `code .` right after closing VS Code. An app starting just as a setting was saved, or handed off to by a program after a few seconds, also got through.
 - A closed app whose process wasn't cleaned up yet no longer counts as still running, so relock on exit works for it.
@@ -92,7 +94,8 @@ fingerprint unlock; relock rules; schedules; profiles; intruder photo;
 wrong-try lockout; recovery code; activity log; lock-all shortcut; optional
 Linux root helper.
 
-[Unreleased]: https://github.com/saikatnjm/Lockdot/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/saikatnjm/Lockdot/compare/v0.3.2...HEAD
+[0.3.2]: https://github.com/saikatnjm/Lockdot/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/saikatnjm/Lockdot/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/saikatnjm/Lockdot/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/saikatnjm/Lockdot/compare/v0.1.0...v0.2.0

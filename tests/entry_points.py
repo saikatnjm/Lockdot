@@ -247,8 +247,10 @@ def counter():
     return os.path.join(TMP, f"count-{time.time_ns()}")
 
 
-def case(name, start, prep=None, timeout=4.0):
-    """Start the app with `start(counter_file, engine)`; it must freeze and prompt."""
+def case(name, start, prep=None, timeout=4.0, needs_desktop=False):
+    """Start the app with `start(counter_file, engine)`; it must freeze and prompt.
+    `needs_desktop`: the launcher may not work here (no desktop session, as on
+    CI); if the app never started at all and nothing was prompted, skip it."""
     if os.environ.get("ENTRY_ONLY", "") not in name:
         return
     e = Engine()
@@ -261,6 +263,9 @@ def case(name, start, prep=None, timeout=4.0):
         frozen = wait_for(lambda: all_frozen(f), timeout, 0.1)
         prompted = wait_for(lambda: len(e.prompts()) > e.mark, 3, 0.1)
         procs = {p: state(p) for p in pids_for(f)} if LINUX else {}
+        if needs_desktop and not prompted and not procs and count(f) == -1:
+            print(f"SKIP {name} (the launcher didn't start anything here: no desktop session?)", flush=True)
+            return
         check(name, frozen and prompted, f"frozen={frozen} prompted={prompted} procs={procs} count={count(f)}")
     finally:
         kill_all(f)
@@ -337,14 +342,14 @@ def desktop_launches():
     if shutil.which("gio"):
         case("menu / taskbar / shortcut: .desktop entry via `gio launch`",
              lambda f, e: subprocess.Popen(["gio", "launch", entry(f)], env=env,
-                                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
+                                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL), needs_desktop=True)
         case("link handler via `gio open lockdotfake://`",
              lambda f, e: (entry(f), subprocess.Popen(["gio", "open", "lockdotfake://x"], env=env,
-                                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)))
+                                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)), needs_desktop=True)
     if shutil.which("xdg-open"):
         case("link handler via `xdg-open lockdotfake://`",
              lambda f, e: (entry(f), subprocess.Popen(["xdg-open", "lockdotfake://x"], env=env,
-                                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)))
+                                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)), needs_desktop=True)
     if shutil.which("systemd-run") and subprocess.run(["systemctl", "--user", "is-system-running"],
                                                       capture_output=True).returncode in (0, 1):
         # How GNOME/KDE launch apps: a transient scope named after the app. A
@@ -354,7 +359,7 @@ def desktop_launches():
         case("app in its desktop scope (menu launch, Flatpak/Snap style)",
              lambda f, e: subprocess.Popen(["systemd-run", "--user", "--scope", "--quiet",
                                             f"--unit=app-lockdot-test-fakeapp-{os.getpid()}-{time.time_ns()}.scope",
-                                            other, f], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
+                                            other, f], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL), needs_desktop=True)
 
 
 def windows_launches():

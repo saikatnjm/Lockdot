@@ -2742,7 +2742,7 @@ dependencies = [
 
 [[package]]
 name = "lockdot"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "chrono",
  "dirs",
@@ -2755,7 +2755,7 @@ dependencies = [
 
 [[package]]
 name = "lockdot-core"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "argon2",
  "chrono",
@@ -2770,7 +2770,7 @@ dependencies = [
 
 [[package]]
 name = "lockdot-daemon"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "block2 0.6.2",
  "chrono",
@@ -2791,7 +2791,7 @@ dependencies = [
 
 [[package]]
 name = "lockdot-helper"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "libc",
  "lockdot-core",

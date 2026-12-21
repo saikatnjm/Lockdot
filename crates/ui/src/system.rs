@@ -67,6 +67,7 @@ pub fn start_engine() -> Result<(), String> {
     if ipc::status().is_some() {
         return Ok(());
     }
+    #[cfg(target_os = "linux")]
     let answers = |limit: Duration| {
         let until = Instant::now() + limit;
         while Instant::now() < until {
@@ -439,7 +440,11 @@ mod tests {
     #[test]
     fn opener_failure_is_reported() {
         assert!(!launched(&["/nonexistent/opener".into()], "https://example.com"));
-        assert!(!launched(&["false".into()], "https://example.com"));
+        // Windows openers (`start`, Explorer) report odd exit codes, so there a
+        // finished opener counts as launched; elsewhere a failing one must not.
+        if cfg!(not(windows)) {
+            assert!(!launched(&["false".into()], "https://example.com"));
+        }
         assert!(launched(&["true".into()], "https://example.com"));
         assert!(!launched(&[], "https://example.com"));
     }
