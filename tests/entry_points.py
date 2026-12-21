@@ -105,6 +105,9 @@ def pids_for(marker):
     else:
         r = subprocess.run(["pgrep", "-f", marker], capture_output=True, text=True)
         out = [int(x) for x in r.stdout.split() if int(x) != os.getpid()]
+        if MAC:  # only the app itself, not a wrapper shell that mentions the file
+            out = [p for p in out if FAKE_NAME_IN(subprocess.run(["ps", "-o", "comm=", "-p", str(p)],
+                                                                capture_output=True, text=True).stdout.strip())]
     return out
 
 
@@ -114,6 +117,10 @@ def FAKE_NAME_IN(cmd):
 
 
 def state(pid):
+    """One-letter process state: T stopped, Z zombie, ? gone."""
+    if MAC:
+        r = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True)
+        return (r.stdout.strip() or "?")[0]
     try:
         return open(f"/proc/{pid}/stat").read().rsplit(")", 1)[1].split()[0]
     except OSError:
@@ -128,8 +135,9 @@ def count(file):
 
 
 def all_frozen(file):
-    """The app (every copy writing `file`) exists and is stopped."""
-    if LINUX:
+    """The app (every copy writing `file`) exists and is stopped. Read from the
+    process state where we can: the engine may stop it before it writes."""
+    if LINUX or MAC:
         ps = [p for p in pids_for(file) if state(p) not in ("Z", "?")]
         return bool(ps) and all(state(p) == "T" for p in ps)
     a = count(file)
@@ -262,7 +270,7 @@ def case(name, start, prep=None, timeout=4.0, needs_desktop=False):
         start(f, e)
         frozen = wait_for(lambda: all_frozen(f), timeout, 0.1)
         prompted = wait_for(lambda: len(e.prompts()) > e.mark, 3, 0.1)
-        procs = {p: state(p) for p in pids_for(f)} if LINUX else {}
+        procs = {p: state(p) for p in pids_for(f)} if LINUX or MAC else {}
         if needs_desktop and not prompted and not procs and count(f) == -1:
             print(f"SKIP {name} (the launcher didn't start anything here: no desktop session?)", flush=True)
             return

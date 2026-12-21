@@ -155,6 +155,7 @@ pub fn relaunch_ui() {
     let _ = cmd.spawn();
 }
 
+#[cfg_attr(windows, allow(dead_code))]
 fn write_file(path: &std::path::Path, text: &str) -> Result<(), String> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(|e| format!("couldn't create {} ({e})", dir.display()))?;
