@@ -45,6 +45,9 @@ jobs:
           E2E_LOG_DIR: ${{ runner.temp }}/e2e
         run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} tests/e2e.py target/debug/lockdotd${{ runner.os == 'Windows' && '.exe' || '' }}
 
+      - name: Every way a locked app can start asks for the PIN
+        run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} tests/entry_points.py target/debug
+
       - name: Engine log
         if: failure()
         shell: bash
@@ -87,6 +90,8 @@ jobs:
         run: PATH="$HOME/.cargo/bin:$PATH" cargo test --workspace --locked
       - name: End-to-end engine test
         run: PATH="$HOME/.cargo/bin:$PATH" python3 tests/e2e.py target/debug/lockdotd
+      - name: Every way a locked app can start asks for the PIN
+        run: PATH="$HOME/.cargo/bin:$PATH" python3 tests/entry_points.py target/debug
 
   ui:
     name: Headless UI test

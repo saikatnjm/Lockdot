@@ -7,6 +7,11 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Fixed
+- A locked app always asks for the PIN when it starts, however it is started. Before, reopening it within two seconds of closing a copy that was open when the lock was turned on (or one unlocked with the PIN) skipped the PIN, as with `code .` right after closing VS Code. An app starting just as a setting was saved, or handed off to by a program after a few seconds, also got through.
+- A closed app whose process wasn't cleaned up yet no longer counts as still running, so relock on exit works for it.
+- Copy code works on every desktop, recovery codes can be selected, and versions, errors, notes and activity details can be copied.
+- A settings file that can't be read is kept and backed up instead of being reset.
+- Layout fits narrow windows; intruder photos work without ffmpeg; failures of links, the keyboard shortcut, start at login, starting protection and strict mode are shown instead of ignored.
 - Opening Lockdot, or turning a lock on, starts protection again if it had been quit, so the top-bar icon comes back and new locks take effect at once.
 - Updating from inside the app now also updates the app icon, so a new logo reaches the dock.
 

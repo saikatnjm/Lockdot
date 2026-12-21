@@ -97,6 +97,14 @@ pub struct Engine {
     last_full_scan: Instant,
     last_heartbeat: Instant,
     last_helper_sync: Vec<String>,
+    /// Apps that had a running process when this scan began. A process of an
+    /// app that wasn't running is a new start and asks again.
+    alive_before: HashSet<String>,
+    /// During a settings rescan: the processes already running and the apps
+    /// locked before it. Only those processes of newly locked apps are adopted.
+    adopt: Option<(HashSet<u32>, HashSet<String>)>,
+    /// Apps locked at the last scan.
+    locked_seen: HashSet<String>,
     quit: bool,
 }
 
@@ -124,6 +132,9 @@ impl Engine {
             last_full_scan: Instant::now(),
             last_heartbeat: Instant::now().checked_sub(Duration::from_secs(3600)).unwrap_or_else(Instant::now),
             last_helper_sync: vec![],
+            alive_before: HashSet::new(),
+            adopt: None,
+            locked_seen: HashSet::new(),
             quit: false,
         }
     }
@@ -137,7 +148,7 @@ impl Engine {
         }
         // First scan: apps already open when protection starts are frozen too
         // (but never closed if the lock screen is cancelled).
-        self.scan(false);
+        self.scan();
         self.first_scan = false;
         let mut last_scan = Instant::now();
         while !self.quit && !crate::terminated() {
@@ -164,7 +175,7 @@ impl Engine {
                 if !idle {
                     self.last_pid = newest;
                     self.last_full_scan = Instant::now();
-                    self.scan(false);
+                    self.scan();
                 }
                 self.housekeeping();
                 last_scan = Instant::now();
@@ -230,14 +241,28 @@ impl Engine {
 
     // ---------- scanning ----------
 
-    /// `adopt`: apps found running become unlocked sessions instead of being frozen
-    /// (used after the settings change, so newly locked open apps aren't frozen mid-use).
-    fn scan(&mut self, adopt: bool) {
+    fn alive_apps(&self) -> HashSet<String> {
+        self.app_pids.iter().filter(|(_, s)| !s.is_empty()).map(|(a, _)| a.clone()).collect()
+    }
+
+    fn scan(&mut self) {
+        let alive = self.alive_apps();
+        self.scan_from(alive);
+    }
+
+    fn scan_from(&mut self, alive_before: HashSet<String>) {
+        self.alive_before = alive_before;
         let pids = os::list_pids();
         let alive: HashSet<u32> = pids.iter().copied().collect();
 
-        // Gone processes.
-        let gone: Vec<u32> = self.procs.keys().filter(|p| !alive.contains(p)).copied().collect();
+        // Gone processes. An app's process that exited but wasn't collected
+        // yet (a zombie) is gone too: the app has quit.
+        let gone: Vec<u32> = self
+            .procs
+            .iter()
+            .filter(|(p, t)| !alive.contains(p) || (t.app.is_some() && !os::is_alive(**p)))
+            .map(|(p, _)| *p)
+            .collect();
         for pid in gone {
             if let Some(t) = self.procs.remove(&pid)
                 && let Some(app) = t.app
@@ -261,8 +286,9 @@ impl Engine {
             let recheck = match self.procs.get(&pid) {
                 None => true,
                 Some(t) if (t.app.is_none() || t.inherited) && now.duration_since(t.first_seen) < YOUNG => true,
-                // Only shells, interpreters and launchers `exec` into other programs.
-                Some(t) if exe_check && (t.app.is_none() || t.inherited) && t.exe.as_deref().is_some_and(may_exec) => {
+                // Any program may `exec` into an app (Linux, macOS); on Windows
+                // a program can't become another one, so only launchers there.
+                Some(t) if exe_check && (t.app.is_none() || t.inherited) && t.exe.as_deref().is_some_and(|e| cfg!(unix) || may_exec(e)) => {
                     os::proc_exe(pid).is_some_and(|e| Some(&e) != t.exe.as_ref())
                 }
                 _ => false,
@@ -297,18 +323,30 @@ impl Engine {
                 }
             if let Some(id) = app {
                 self.app_pids.entry(id.clone()).or_default().insert(pid);
-                self.on_new_process(&id, pid, locked.contains(&id), adopt);
+                self.on_new_process(&id, pid, locked.contains(&id));
             }
         }
+        self.locked_seen = locked;
     }
 
-    fn on_new_process(&mut self, id: &str, pid: u32, locked: bool, adopt: bool) {
+    fn on_new_process(&mut self, id: &str, pid: u32, locked: bool) {
+        // A lock just turned on never freezes the app mid-use: copies already
+        // running stay open. Only those copies, and only for that app.
+        let adopt = self.adopt.as_ref().is_some_and(|(pids, before)| pids.contains(&pid) && !before.contains(id));
+        // Every earlier copy has quit, so this is a new start: it asks again,
+        // also within the few seconds before relock-on-exit kicks in.
+        let fresh = self.cfg.relock.on_app_exit
+            && !self.alive_before.contains(id)
+            && !self.app_pids.get(id).is_some_and(|s| s.iter().any(|p| *p != pid));
         let status = self.status.entry(id.to_string()).or_insert(Status::Locked);
         if !locked || adopt {
             if matches!(status, Status::Locked) {
                 *status = Status::Unlocked { at: Instant::now(), empty_since: None };
             }
             return;
+        }
+        if fresh && matches!(status, Status::Unlocked { .. }) {
+            *status = Status::Locked;
         }
         match status {
             Status::Unlocked { empty_since, .. } => *empty_since = None,
@@ -714,6 +752,7 @@ impl Engine {
     }
 
     fn set_profile(&mut self, name: &str) {
+        self.scan(); // see Request::Reload
         // Start from what is on disk so changes saved by the app are kept
         // (but never from an unreadable file over a good config).
         let disk = Config::load();
@@ -734,9 +773,12 @@ impl Engine {
 
     /// Re-match every known process (after settings change).
     fn rescan_all(&mut self, adopt: bool) {
+        let alive = self.alive_apps();
+        self.adopt = adopt.then(|| (self.procs.keys().copied().collect(), self.locked_seen.clone()));
         self.procs.clear();
         self.app_pids.clear();
-        self.scan(adopt);
+        self.scan_from(alive);
+        self.adopt = None;
         self.sync_helper();
     }
 
@@ -745,6 +787,10 @@ impl Engine {
         Some(match req {
             Request::Status => Response::Status(self.status_info()),
             Request::Reload => {
+                // Catch up on what started under the old settings first, so an
+                // app opened just before its lock was turned on isn't frozen,
+                // and one starting right now isn't let through.
+                self.scan();
                 let old_profile = self.cfg.active_profile.clone();
                 self.cfg = Config::load();
                 self.biometric.lock().unwrap().0 = None;

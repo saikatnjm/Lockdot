@@ -21,6 +21,9 @@ pub fn proc_info(pid: u32) -> Option<ProcInfo> {
     let close = stat.rfind(')')?;
     let name = stat.get(stat.find('(')? + 1..close).unwrap_or("").to_string();
     let rest: Vec<&str> = stat[close + 1..].split_whitespace().collect();
+    if matches!(rest.first(), Some(&"Z" | &"X")) {
+        return None; // exited, not yet collected by its parent
+    }
     let ppid = rest.get(1).and_then(|s| s.parse().ok()).unwrap_or(0);
     let exe = std::fs::read_link(format!("{base}/exe")).ok().map(|p| p.to_string_lossy().into_owned());
     let cgroup = std::fs::read_to_string(format!("{base}/cgroup")).ok();
@@ -48,8 +51,12 @@ pub fn kill(pid: u32) -> bool {
 }
 
 #[allow(dead_code)]
+/// Running (an exited process its parent hasn't collected yet, a zombie, is not).
 pub fn is_alive(pid: u32) -> bool {
-    std::path::Path::new(&format!("/proc/{pid}")).exists()
+    std::fs::read_to_string(format!("/proc/{pid}/stat"))
+        .ok()
+        .and_then(|s| s.rfind(')').and_then(|i| s[i + 1..].split_whitespace().next().map(str::to_owned)))
+        .is_some_and(|state| state != "Z" && state != "X")
 }
 
 /// Boot time as a Unix timestamp (from /proc/stat btime).

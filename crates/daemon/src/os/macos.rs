@@ -25,6 +25,10 @@ pub fn proc_info(pid: u32) -> Option<ProcInfo> {
     let r = unsafe {
         libc::proc_pidinfo(pid as i32, libc::PROC_PIDTBSDINFO, 0, &mut info as *mut _ as *mut libc::c_void, size)
     };
+    const SZOMB: u32 = 5;
+    if r == size && info.pbi_status == SZOMB {
+        return None; // exited, not yet collected by its parent
+    }
     let ppid = if r == size { info.pbi_ppid } else { 0 };
     let name = exe.as_deref().map(lockdot_core::apps::file_name).unwrap_or_default();
     Some(ProcInfo { pid, ppid, exe, name, cgroup: None })
@@ -46,8 +50,13 @@ pub fn resume(pid: u32) -> bool {
 pub fn kill(pid: u32) -> bool {
     signal(pid, libc::SIGKILL)
 }
+/// Running (an exited process its parent hasn't collected yet, a zombie, is not).
 pub fn is_alive(pid: u32) -> bool {
-    unsafe { libc::kill(pid as i32, 0) == 0 }
+    let mut info: libc::proc_bsdinfo = unsafe { std::mem::zeroed() };
+    let size = std::mem::size_of::<libc::proc_bsdinfo>() as i32;
+    let n = unsafe { libc::proc_pidinfo(pid as i32, libc::PROC_PIDTBSDINFO, 0, &mut info as *mut _ as *mut libc::c_void, size) };
+    const SZOMB: u32 = 5;
+    n == size && info.pbi_status != SZOMB
 }
 
 pub fn boot_time() -> Option<i64> {

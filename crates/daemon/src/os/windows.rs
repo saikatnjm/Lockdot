@@ -64,6 +64,9 @@ fn full_path(pid: u32) -> Option<String> {
 
 pub fn proc_info(pid: u32) -> Option<ProcInfo> {
     let (ppid, name) = SNAP.with(|s| s.borrow().get(&pid).cloned())?;
+    if exited(pid) {
+        return None; // exited, only kept by an open handle
+    }
     let exe = full_path(pid).or_else(|| Some(name.clone()));
     Some(ProcInfo { pid, ppid, exe, name, cgroup: None })
 }
@@ -95,8 +98,18 @@ pub fn kill(pid: u32) -> bool {
     with_handle(pid, PROCESS_TERMINATE, |h| unsafe { TerminateProcess(h, 1) != 0 })
 }
 
+/// Still running (a process that exited but is kept open by a handle is not).
 pub fn is_alive(pid: u32) -> bool {
-    with_handle(pid, PROCESS_QUERY_LIMITED_INFORMATION, |_| true)
+    with_handle(pid, PROCESS_QUERY_LIMITED_INFORMATION, |_| true) && !exited(pid)
+}
+
+/// Known to have exited (false when it can't be opened at all).
+fn exited(pid: u32) -> bool {
+    const STILL_ACTIVE: u32 = 259;
+    with_handle(pid, PROCESS_QUERY_LIMITED_INFORMATION, |h| {
+        let mut code = 0u32;
+        unsafe { windows_sys::Win32::System::Threading::GetExitCodeProcess(h, &mut code) != 0 && code != STILL_ACTIVE }
+    })
 }
 
 pub fn boot_time() -> Option<i64> {
