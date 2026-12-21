@@ -140,9 +140,11 @@ def all_frozen(file):
     if LINUX or MAC:
         ps = [p for p in pids_for(file) if state(p) not in ("Z", "?")]
         return bool(ps) and all(state(p) == "T" for p in ps)
+    # Windows: the counter stops moving. A copy that exists but never wrote was
+    # stopped before its first write, which counts too.
     a = count(file)
     time.sleep(0.4)
-    return a > 0 and count(file) == a
+    return count(file) == a and (a > 0 or bool(pids_for(file)))
 
 
 def running(file):
@@ -461,7 +463,8 @@ def timing_gaps():
     def from_inside_unlocked_app(f, e):
         # A terminal inside another (unlocked) app starting the locked one.
         sh(f"{q(FAKE)} {q(f)}")
-    case("started from a shell inside another app", from_inside_unlocked_app)
+    if not WIN:  # needs a POSIX shell; Windows shells are covered in windows_launches
+        case("started from a shell inside another app", from_inside_unlocked_app)
 
 
 def known_limits():
