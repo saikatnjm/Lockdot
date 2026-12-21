@@ -4,6 +4,7 @@
 <p align="center">
 <a href="LICENSE"><img alt="License: GPL-3.0" src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue"></a>
 <a href="https://github.com/saikatnjm/Lockdot/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/saikatnjm/Lockdot/actions/workflows/ci.yml/badge.svg"></a>
+<a href="https://rustyard.store/apps/lockdot/"><img alt="Listed on Rustyard" src="https://rustyard.store/badge.svg"></a>
 </p>
 
 Lockdot is a free, open-source app locker for the desktop (Linux first, Windows and macOS also built). Pick the apps you want to protect. When someone opens one, Lockdot freezes it instantly and shows a full-screen lock screen. Unlock and the app continues; cancel and it is closed. It is 100% offline and very light: a tiny Rust engine plus a native Slint interface, no Electron.
