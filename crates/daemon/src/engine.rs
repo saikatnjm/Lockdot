@@ -268,6 +268,12 @@ impl Engine {
                 && let Some(app) = t.app
                     && let Some(set) = self.app_pids.get_mut(&app) {
                         set.remove(&pid);
+                        // Its last copy quit since the previous scan: a copy
+                        // seen in this same scan is a new start, however
+                        // quickly it followed (scans can be far apart).
+                        if set.is_empty() {
+                            self.alive_before.remove(&app);
+                        }
                     }
             for g in self.groups.values_mut() {
                 g.pids.remove(&pid);

@@ -99,7 +99,7 @@ def pids_for(marker):
                     out.append(int(d))
     elif WIN:
         ps = ("Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*" + marker +
-              "*' -and $_.Name -ne 'powershell.exe' } | ForEach-Object { $_.ProcessId }")
+              "*' -and $_.Name -match '^(fakeapp|fake-copy|fakelink|otherapp)' } | ForEach-Object { $_.ProcessId }")
         r = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True)
         out = [int(x) for x in r.stdout.split() if x.isdigit()]
     else:
@@ -449,6 +449,19 @@ def timing_gaps():
         subprocess.Popen([FAKE, f])
     case("reopened 0.4 s after closing a copy unlocked with the PIN", unlocked_then_relaunch)
 
+    def quick_relaunch(f, e):
+        # Closed and reopened between two scans: the engine sees both at once.
+        old = counter()
+        subprocess.Popen([FAKE, old])
+        wait_for(lambda: all_frozen(old), 4, 0.1)
+        e.unlock_last()
+        wait_for(lambda: running(old), 3)
+        kill_all(old)
+        time.sleep(0.05)
+        e.mark = len(e.prompts())
+        subprocess.Popen([FAKE, f])
+    case("reopened 0.05 s after closing a copy unlocked with the PIN", quick_relaunch)
+
     case("started at the same moment as a settings reload",
          lambda f, e: (subprocess.Popen([FAKE, f]), rpc(e.sock, {"t": "reload"})))
 
@@ -484,7 +497,7 @@ def known_limits():
         kill_all(f)
         e.close()
     # A script that kills an unlocked app and restarts it in the same instant
-    # (under one engine tick, 120 ms) looks like the app handing off to itself.
+    # (the new copy starts before the old one is gone) looks like a second window.
     e = Engine()
     f, old = counter(), counter()
     try:

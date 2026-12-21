@@ -9,6 +9,7 @@ All notable changes are listed here. The format follows
 ## [0.3.2] - 2026-12-21
 
 ### Fixed
+- On Windows, and on any busy computer, a locked app closed and reopened within a fraction of a second could skip the PIN: the engine saw both in the same check. It now counts that as a new start.
 - A locked app always asks for the PIN when it starts, however it is started. Before, reopening it within two seconds of closing a copy that was open when the lock was turned on (or one unlocked with the PIN) skipped the PIN, as with `code .` right after closing VS Code. An app starting just as a setting was saved, or handed off to by a program after a few seconds, also got through.
 - A closed app whose process wasn't cleaned up yet no longer counts as still running, so relock on exit works for it.
 - Copy code works on every desktop, recovery codes can be selected, and versions, errors, notes and activity details can be copied.
