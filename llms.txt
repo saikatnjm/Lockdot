@@ -1,0 +1,70 @@
+# Lockdot
+
+> Free, open-source (GPL-3.0) app lock for Linux, Windows and macOS. Lock any app with a PIN, pattern, password or fingerprint, like on a phone. Offline, no account, no ads.
+
+## Facts
+- Price: Free forever. No trial, no Pro tier
+- Licence: Open source, GPL-3.0
+- Platforms: Linux, Windows, macOS
+- Unlock methods: PIN, pattern, password, fingerprint (fprintd, Windows Hello, Touch ID)
+- Per-app unlock method: Yes. Any app can have its own PIN, pattern or password
+- Schedules: Lock an app only at set times and days
+- Relock: On app exit, after a timer, per-app timer, on screen lock
+- Intruder photo: Webcam photo after wrong tries, kept on your computer
+- Decoy screen: Optional fake "not responding" box; press and hold its title to unlock
+- Profiles: Personal, Work, Guest (Guest locks everything)
+- Lock all / Unlock all: One click for a whole list; a shortcut locks open apps again
+- Forgot PIN: Recovery code from setup, right on the lock screen
+- Account / ads / tracking: None. Works fully offline
+- Size: 6 to 13 MB download, about 5 MB memory for the engine
+- Download: https://github.com/saikatnjm/Lockdot/releases/latest
+- Source: https://github.com/saikatnjm/Lockdot
+
+## Pages
+- [App lock for Windows](https://saikatnjm.github.io/Lockdot/app-lock-for-windows.html): Free app lock for Windows. Lock any app with a PIN, pattern, password or fingerprint, like on your phone. Open source, offline, no ads.
+- [App lock for Mac](https://saikatnjm.github.io/Lockdot/app-lock-for-mac.html): Free app lock for Mac. Lock any app with a PIN, pattern, password or fingerprint, like on your phone. Open source, offline, no ads.
+- [App lock for Linux](https://saikatnjm.github.io/Lockdot/app-lock-for-linux.html): Free app lock for Linux. Lock any app with a PIN, pattern, password or fingerprint, like on your phone. Open source, offline, no ads.
+- [AppLock for PC](https://saikatnjm.github.io/Lockdot/app-lock-for-pc.html): The phone AppLock you know, for your PC. Lock apps with PIN, pattern, password or fingerprint on Windows, Mac and Linux. Free and open source.
+- [Password protect any app](https://saikatnjm.github.io/Lockdot/password-protect-apps.html): Password protect any app on Windows, Mac or Linux in 30 seconds. Free, open source, works offline. PIN, pattern or password.
+- [Lock apps with your fingerprint](https://saikatnjm.github.io/Lockdot/lock-apps-with-fingerprint.html): Unlock locked apps with Windows Hello, Touch ID or a Linux fingerprint reader. Free and open source app lock.
+- [Guest mode for your computer](https://saikatnjm.github.io/Lockdot/guest-mode-shared-computer.html): Lending your laptop? Guest mode locks every app at once. Leaving Guest needs your PIN. Free app lock for Windows, Mac and Linux.
+- [How Lockdot works](https://saikatnjm.github.io/Lockdot/guide.html): A visual guide to Lockdot: real screenshots of every screen with each button numbered and explained. Search for any menu or setting.
+- [Under the hood](https://saikatnjm.github.io/Lockdot/under-the-hood.html): Technical details of Lockdot: Argon2id PIN hashing, process freezing with SIGSTOP and NtSuspendProcess, fanotify strict mode, local-only IPC, lockout back-off, tamper detection and verified updates.
+- [Install, update, uninstall](https://saikatnjm.github.io/Lockdot/install.html): How to install Lockdot on Windows, macOS and Linux, update it when you choose, go back to an older version, and remove it completely.
+- [App lock for Ubuntu](https://saikatnjm.github.io/Lockdot/app-lock-for-ubuntu.html): Lock apps on Ubuntu with a PIN, pattern, password or fingerprint. Free .deb, works on GNOME (X11 and Wayland). Open source, offline.
+- [App lock for Windows 11](https://saikatnjm.github.io/Lockdot/app-lock-for-windows-11.html): Lock any app on Windows 11 or 10 with a PIN, pattern, password or Windows Hello. Free, open source, no admin rights, no account.
+- [An open-source app locker](https://saikatnjm.github.io/Lockdot/open-source-app-locker.html): Lockdot is a fully open-source app locker for Linux, Windows and macOS, written in Rust. Read the code, build it yourself, no telemetry.
+- [Lock games and apps for kids](https://saikatnjm.github.io/Lockdot/lock-apps-for-kids.html): Lock games and apps on a shared PC by time and day, or hand it over in Guest mode. Free app lock for Windows, Mac and Linux.
+- [কম্পিউটারে অ্যাপ লক।](https://saikatnjm.github.io/Lockdot/app-lock-bangla.html): ফোনের মতো কম্পিউটারের যেকোনো অ্যাপ PIN, প্যাটার্ন, পাসওয়ার্ড বা ফিঙ্গারপ্রিন্ট দিয়ে লক করুন। Windows, Mac ও Linux-এর জন্য ফ্রি ও ওপেন সোর্স।
+- [Bloquea cualquier aplicación del ordenador](https://saikatnjm.github.io/Lockdot/bloquear-aplicaciones-con-contrasena.html): Bloquea cualquier aplicación del ordenador con PIN, patrón, contraseña o huella, como en el móvil. Hecho en Rust, gratis, de código abierto y muy ligero.
+- [Bloqueie qualquer aplicativo do computador](https://saikatnjm.github.io/Lockdot/bloquear-aplicativos-com-senha.html): Bloqueie qualquer aplicativo do computador com PIN, padrão, senha ou digital, como no celular. Feito em Rust, grátis, de código aberto e muito leve.
+- [给电脑上的任何软件加锁。](https://saikatnjm.github.io/Lockdot/diannao-ruanjian-suo.html): 像手机应用锁一样，用 PIN、图案、密码或指纹锁住电脑上的任何软件。Rust 编写，免费开源，极其轻量，完全离线。
+- [Пароль на любую программу](https://saikatnjm.github.io/Lockdot/parol-na-programmu.html): Поставьте PIN, графический ключ, пароль или отпечаток на любую программу компьютера, как на телефоне. Написано на Rust, бесплатно, с открытым кодом, очень легкое.
+- [Jedes Programm mit Passwort sperren](https://saikatnjm.github.io/Lockdot/programme-mit-passwort-sperren.html): Sperre jedes Programm am Computer mit PIN, Muster, Passwort oder Fingerabdruck, wie am Handy. In Rust geschrieben, kostenlos, Open Source und sehr leicht.
+- [Verrouillez n'importe quelle application](https://saikatnjm.github.io/Lockdot/verrouiller-application-mot-de-passe.html): Verrouillez n'importe quelle application de l'ordinateur avec un code, un schéma, un mot de passe ou une empreinte, comme sur mobile. Écrit en Rust, gratuit, open source et très léger.
+- [Kunci aplikasi apa pun di laptop](https://saikatnjm.github.io/Lockdot/kunci-aplikasi-di-laptop.html): Kunci aplikasi apa pun di laptop atau PC dengan PIN, pola, kata sandi, atau sidik jari, seperti di HP. Dibuat dengan Rust, gratis, open source, dan sangat ringan.
+- [PCのアプリにロックをかける。](https://saikatnjm.github.io/Lockdot/pc-app-lock-ja.html): スマホのアプリロックのように、PCのあらゆるアプリをPIN・パターン・パスワード・指紋でロック。Rust製、無料、オープンソース、とても軽量です。
+- [A free Cisdem AppCrypt alternative](https://saikatnjm.github.io/Lockdot/cisdem-appcrypt-alternative.html): Looking for a free Cisdem AppCrypt alternative? Lockdot locks any app with PIN, pattern, password or fingerprint on Linux, Windows and macOS. Open source, no ads.
+- [A free GiliSoft EXE Lock alternative](https://saikatnjm.github.io/Lockdot/gilisoft-exe-lock-alternative.html): Looking for a free GiliSoft EXE Lock alternative? Lockdot locks any app with PIN, pattern, password or fingerprint on Linux, Windows and macOS. Open source, no ads.
+- [A free Folder Guard alternative](https://saikatnjm.github.io/Lockdot/folder-guard-alternative.html): Looking for a free Folder Guard alternative? Lockdot locks any app with PIN, pattern, password or fingerprint on Linux, Windows and macOS. Open source, no ads.
+- [A free My Lockbox alternative](https://saikatnjm.github.io/Lockdot/my-lockbox-alternative.html): Looking for a free My Lockbox alternative? Lockdot locks any app with PIN, pattern, password or fingerprint on Linux, Windows and macOS. Open source, no ads.
+- [A free AppLocker for Mac alternative](https://saikatnjm.github.io/Lockdot/mac-app-locker-alternative.html): Looking for a free AppLocker for Mac alternative? Lockdot locks any app with PIN, pattern, password or fingerprint on Linux, Windows and macOS. Open source, no ads.
+- [Screen Time vs an app lock](https://saikatnjm.github.io/Lockdot/screen-time-vs-lockdot.html): Screen Time limits apps for kids. Lockdot locks apps with a PIN or Touch ID for privacy. See the difference.
+- [Family Safety vs an app lock](https://saikatnjm.github.io/Lockdot/family-safety-vs-lockdot.html): Family Safety blocks apps for children with a Microsoft account. Lockdot locks apps with a PIN for anyone, offline.
+- [Your phone's app lock, on your computer](https://saikatnjm.github.io/Lockdot/phone-app-lock-on-computer.html): Love the app lock on your iPhone (Face ID) or Android (AppLock, Secure Folder, Private Space)? Lockdot brings the same to Windows, Mac and Linux.
+- [App lockers, compared](https://saikatnjm.github.io/Lockdot/compare.html): Compare app lockers for Windows, Mac, Linux and phones: Cisdem AppCrypt, GiliSoft EXE Lock, Folder Guard, My Lockbox, Screen Time, Family Safety and Lockdot.
+
+## Comparisons (facts checked December 2026)
+- Cisdem AppCrypt: macOS, Windows; From $19.99/year or $39.99 one-time (1 Mac)
+- GiliSoft EXE Lock: Windows; Paid, with a limited trial
+- Folder Guard: Windows; $29.95 (list $49.95), 30-day trial
+- My Lockbox: Windows 10/11; Free edition; Pro $29.95 lifetime or $5.99/month
+- AppLocker for Mac: macOS; Free with in-app purchases ($19.99 lifetime on the US store)
+- Apple Screen Time: macOS, iOS; Free, built in
+- Microsoft Family Safety: Windows; Free, needs account
+
+## FAQ
+- Q: Is Lockdot really free? A: Yes. It is open source under GPL-3.0. Every feature is free, with no trial, ads or account.
+- Q: Does Lockdot send any data? A: No. It never connects to the internet on its own. Your PIN is stored only as a salted Argon2id hash on your computer.
+- Q: What happens if I forget my PIN? A: Use the recovery code you saved during setup. Enter it on any lock screen to reset.
+- Q: Can someone just kill Lockdot? A: Lockdot is a privacy lock for family, friends and coworkers. An admin can stop any app, and Lockdot shows you when it was stopped while apps were locked.
