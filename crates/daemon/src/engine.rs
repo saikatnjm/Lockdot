@@ -375,14 +375,19 @@ impl Engine {
             Status::Unlocked { empty_since, .. } => *empty_since = None,
             Status::Waiting(g) => {
                 let g = *g;
+                // Frozen already, only matched again after a settings change.
+                // Windows counts freezes: a second one would outlast the PIN.
+                if self.groups.get(&g).is_some_and(|group| group.pids.contains(&pid)) {
+                    return;
+                }
                 if !os::suspend(pid) {
                     return; // not ours to stop (another user's process)
                 }
-                // A new copy: you opened the app again. (One seen before is
-                // only being matched again after a settings change.)
-                if self.groups.get_mut(&g).is_some_and(|group| group.pids.insert(pid)) {
-                    self.open_prompt(g);
+                // A new copy: you opened the app again.
+                if let Some(group) = self.groups.get_mut(&g) {
+                    group.pids.insert(pid);
                 }
+                self.open_prompt(g);
             }
             Status::Locked => {
                 if !os::suspend(pid) {

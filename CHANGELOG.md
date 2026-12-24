@@ -19,6 +19,7 @@ All notable changes are listed here. The format follows
 - On Linux and macOS, an engine that is killed starts again by itself and locks your open apps.
 
 ### Fixed
+- On Windows, changing a setting while a locked app was frozen could leave that app frozen even after the right PIN.
 - Locking GNOME Terminal did not cover its open windows, because they belong to another program. They lock now, and commands running inside a locked terminal carry on.
 - Apps written in Python or a similar language are recognised when started from a terminal too.
 - At login on Linux the engine could start outside its service, so nothing restarted it if it stopped.
