@@ -23,7 +23,7 @@ jobs:
 
       - name: Version
         run: |
-          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then v="${GITHUB_REF_NAME#v}"; else v="0.3.2-dev"; fi
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then v="${GITHUB_REF_NAME#v}"; else v="0.4.0-dev"; fi
           echo "VERSION=$v" >> "$GITHUB_ENV"
 
       - name: Install dependencies
@@ -71,7 +71,7 @@ jobs:
       - name: Version
         shell: bash
         run: |
-          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then v="${GITHUB_REF_NAME#v}"; else v="0.3.2-dev"; fi
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then v="${GITHUB_REF_NAME#v}"; else v="0.4.0-dev"; fi
           echo "VERSION=$v" >> "$GITHUB_ENV"
 
       - name: Build release binaries
@@ -103,7 +103,7 @@ jobs:
 
       - name: Version
         run: |
-          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then v="${GITHUB_REF_NAME#v}"; else v="0.3.2-dev"; fi
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then v="${GITHUB_REF_NAME#v}"; else v="0.4.0-dev"; fi
           echo "VERSION=$v" >> "$GITHUB_ENV"
 
       - name: Build both architectures

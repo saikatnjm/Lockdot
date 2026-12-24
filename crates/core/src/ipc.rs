@@ -16,7 +16,12 @@ pub enum Request {
     /// Settings changed on disk: read them again.
     Reload,
     /// Lock every protected app now (closes open sessions).
-    LockAll,
+    /// `quiet`: from Lockdot's own window. Each app then asks when you go back
+    /// to it, instead of all of them right now.
+    LockAll {
+        #[serde(default)]
+        quiet: bool,
+    },
     /// A lock screen announcing itself for a pending unlock.
     PromptHello { prompt: u64 },
     /// Check a PIN/pattern/password. With `prompt`, a success unlocks that app.
@@ -35,6 +40,8 @@ pub enum Request {
     Quit { secret: String },
     /// Show the lock screen again for apps frozen while you were away.
     ShowWaiting,
+    /// Lockdot was opened: put the tray icon back if it was closed with Quit.
+    ShowTray,
     /// From the root helper: a locked program is about to start. Reply
     /// `Verified { ok }` once the user unlocked (allow) or cancelled (deny).
     HelperExec { path: String },

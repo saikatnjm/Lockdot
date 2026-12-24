@@ -83,6 +83,10 @@ pub fn run(after: After) -> Result<(), slint::PlatformError> {
             let weak = weak.clone();
             let _ = slint::invoke_from_event_loop(move || {
                 if let Some(ui) = weak.upgrade() {
+                    if action == "close" {
+                        let _ = slint::quit_event_loop();
+                        return;
+                    }
                     bring_to_front(&ui);
                     // A tray action (Quit, Leave Guest) asked while this window was open.
                     if !action.is_empty() {
@@ -144,6 +148,7 @@ pub fn run(after: After) -> Result<(), slint::PlatformError> {
     // Opening Lockdot means you want protection: bring the engine (and its
     // top-bar icon) back if it was quit. Not when this window was opened to quit.
     if setup_done && after != After::Quit {
+        let _ = ipc::request(&Request::ShowTray);
         start_engine(&ui, &st);
     }
 
@@ -156,6 +161,8 @@ pub fn run(after: After) -> Result<(), slint::PlatformError> {
     if let Some(problem) = Config::load_problem() {
         g.set_toast(format!("{problem}. Lockdot won't overwrite it.").into());
         st.borrow_mut().toast_until = Some(Instant::now() + Duration::from_secs(30));
+    } else if setup_done {
+        upgrade_settings(&ui, &st);
     }
 
     // Status refresh + lockout countdown + toast timeout.
@@ -258,6 +265,26 @@ fn set_start_on_login(ui: &MainWindow, st: &St, on: bool) {
     save(ui, st);
 }
 
+/// Once, for settings from before 0.4: Quit used to turn "start when I log in"
+/// off as well, which left apps unlocked after a restart.
+fn upgrade_settings(ui: &MainWindow, st: &St) {
+    use lockdot_core::config::CONFIG_VERSION;
+    let (version, on) = { let s = st.borrow(); (s.cfg.version, s.cfg.start_on_login) };
+    if version >= CONFIG_VERSION {
+        return;
+    }
+    st.borrow_mut().cfg.version = CONFIG_VERSION;
+    if on {
+        save(ui, st);
+        return;
+    }
+    set_start_on_login(ui, st, true);
+    sync_settings(ui, st);
+    if st.borrow().cfg.start_on_login {
+        warn(ui, st, "Lockdot starts when you log in again, so a restart keeps your apps locked. You can change this in Security.");
+    }
+}
+
 /// A toast for something that went wrong: stays long enough to read.
 fn warn(ui: &MainWindow, st: &St, text: &str) {
     toast(ui, st, text);
@@ -336,7 +363,7 @@ fn open_gate(ui: &MainWindow, st: &St, after: After) {
     };
     let sub = match after {
         After::Open => format!("Enter your {what} to open settings"),
-        After::Quit => format!("Enter your {what} to quit Lockdot"),
+        After::Quit => format!("Enter your {what} to turn protection off"),
         After::Pause(_) => format!("Enter your {what} to pause protection"),
         After::Profile => format!("Enter your {what} to switch profile"),
         After::ChangeSecret => format!("Enter your current {what} to change it"),
@@ -649,15 +676,16 @@ fn do_quit(ui: &MainWindow, st: &St) {
     let Some(secret) = st.borrow().session_secret.clone() else { return };
     match ipc::request(&Request::Quit { secret }) {
         Ok(Response::Verified { ok: true, .. }) => {
-            st.borrow_mut().cfg.start_on_login = false;
-            let _ = st.borrow().cfg.save();
-            match system::set_autostart(false) {
-                Ok(()) => toast(ui, st, "Lockdot stopped. Turn it on again any time."),
-                Err(why) => warn(ui, st, &format!("Lockdot stopped, but it may still start at login: {why}")),
-            }
+            system::engine_stopped();
+            // Start at login stays as it is: a restart protects your apps again.
+            warn(ui, st, if st.borrow().cfg.start_on_login {
+                "Protection is off until you log in again or turn it on here."
+            } else {
+                "Protection is off until you turn it on again."
+            });
         }
-        Ok(_) => toast(ui, st, "Couldn't stop Lockdot"),
-        Err(_) => toast(ui, st, "Lockdot is already stopped"),
+        Ok(_) => toast(ui, st, "Couldn't turn protection off"),
+        Err(_) => toast(ui, st, "Protection is already off"),
     }
     refresh_status(ui, st);
 }
@@ -717,6 +745,7 @@ fn load_apps(ui: &MainWindow, st: &St) {
             if let (Some(ui), Some(st)) = (weak.upgrade(), st2.upgrade()) {
                 st.borrow_mut().apps = apps;
                 ui.global::<Ui>().set_apps_loading(false);
+                refresh_matchers(&ui, &st);
                 rebuild_apps(&ui, &st);
             }
             t2.stop();
@@ -724,6 +753,24 @@ fn load_apps(ui: &MainWindow, st: &St) {
     });
     // Keep the timer alive until it stops itself.
     std::mem::forget(timer);
+}
+
+/// Keep how known apps are recognised up to date (apps move, Lockdot learns).
+fn refresh_matchers(ui: &MainWindow, st: &St) {
+    let changed = {
+        let s = &mut *st.borrow_mut();
+        let mut changed = false;
+        for rule in s.cfg.apps.iter_mut() {
+            if let Some(a) = s.apps.iter().find(|a| a.id == rule.id && a.matcher != rule.matcher) {
+                rule.matcher = a.matcher.clone();
+                changed = true;
+            }
+        }
+        changed
+    };
+    if changed && st.borrow().cfg.is_set_up() {
+        save(ui, st);
+    }
 }
 
 fn subtitle(cfg: &Config, id: &str, locked: bool) -> String {
@@ -740,6 +787,9 @@ fn rebuild_apps(ui: &MainWindow, st: &St) {
     let g = ui.global::<Ui>();
     let query = g.get_search().to_lowercase();
     let s = st.borrow();
+    // Two sections, Apps and System; a search looks in both.
+    let system = g.get_app_section() == 1;
+    let is_system: std::collections::HashSet<&str> = s.apps.iter().filter(|a| a.system).map(|a| a.id.as_str()).collect();
     let mut list: Vec<(bool, String, String, Option<String>)> = Vec::new();
     let mut seen = std::collections::HashSet::new();
     for a in &s.apps {
@@ -753,7 +803,15 @@ fn rebuild_apps(ui: &MainWindow, st: &St) {
         }
     }
     let locked_count = list.iter().filter(|x| x.0).count();
-    list.retain(|(_, _, name, _)| query.is_empty() || name.to_lowercase().contains(&query));
+    let system_locked = list.iter().filter(|x| x.0 && is_system.contains(x.1.as_str())).count();
+    let section = |name: &str, n: usize| SharedString::from(if n == 0 { name.to_string() } else { format!("{name} · {n} locked") });
+    g.set_app_sections(ModelRc::new(VecModel::from(vec![
+        section("Other apps", locked_count - system_locked),
+        section("System", system_locked),
+    ])));
+    list.retain(|(_, id, name, _)| {
+        if query.is_empty() { is_system.contains(id.as_str()) == system } else { name.to_lowercase().contains(&query) }
+    });
     list.sort_by(|a, b| b.0.cmp(&a.0).then(a.2.to_lowercase().cmp(&b.2.to_lowercase())));
     let shown_locked = list.iter().filter(|x| x.0).count();
     let shown_open = list.len() - shown_locked;
@@ -812,6 +870,15 @@ fn refresh(ui: &MainWindow, st: &St) {
     rebuild_apps(ui, st);
 }
 
+/// "Chat", "Chat and Mail", "Chat, Mail and 3 more".
+fn short_list(names: &[String]) -> String {
+    match names {
+        [a, b] => format!("{a} and {b}"),
+        [a, b, rest @ ..] => format!("{a}, {b} and {} more", rest.len()),
+        _ => names.join(""),
+    }
+}
+
 fn refresh_status(ui: &MainWindow, st: &St) {
     let g = ui.global::<Ui>();
     let status = ipc::status();
@@ -843,11 +910,12 @@ fn refresh_status(ui: &MainWindow, st: &St) {
             let mut extra = if s.waiting.is_empty() { String::new() } else { format!(" · {} waiting", s.waiting.len()) };
             // Locked apps you unlocked that are still running (the button locks them).
             if !s.unlocked.is_empty() {
-                extra.push_str(&format!("\nUnlocked right now: {}", s.unlocked.join(", ")));
+                extra.push_str(&format!("\nUnlocked right now: {}", short_list(&s.unlocked)));
             }
             g.set_status_detail(format!("{apps}{extra}").into());
         }
     }
+    g.set_waiting_count(status.as_ref().map_or(0, |s| s.waiting.len() as i32));
     g.set_unlocked_count(status.as_ref().filter(|s| s.paused_secs == 0).map_or(0, |s| s.unlocked.len() as i32));
     g.set_tamper(status.as_ref().and_then(|s| s.tamper_warning.clone()).unwrap_or_default().into());
     g.set_bio_name(status.as_ref().and_then(|s| s.biometric.clone()).unwrap_or_default().into());
@@ -1123,6 +1191,8 @@ fn wire(ui: &MainWindow, st: &St) {
         sync_settings(&ui, st);
     });
 
+    cb!(on_show_waiting, |_ui, _st| { let _ = ipc::request(&Request::ShowWaiting); });
+    cb!(on_section_changed, |ui, st| { rebuild_apps(&ui, st); });
     cb!(on_search_changed, |ui, st, _t: SharedString| { rebuild_apps(&ui, st); });
     cb!(on_app_toggled, |ui, st, id: SharedString, on: bool| {
         if let Some(rule) = find_rule(st, &id) {
@@ -1222,9 +1292,9 @@ fn wire(ui: &MainWindow, st: &St) {
     });
     cb!(on_lock_all, |ui, st| {
         let open = st.borrow().status.as_ref().map(|s| s.unlocked.clone()).unwrap_or_default();
-        match ipc::request(&Request::LockAll) {
+        match ipc::request(&Request::LockAll { quiet: true }) {
             Ok(_) if open.is_empty() => toast(&ui, st, "Nothing to lock: no locked app is open and unlocked"),
-            Ok(_) => toast(&ui, st, &format!("Locked again: {}. They'll ask for your PIN.", open.join(", "))),
+            Ok(_) => toast(&ui, st, &format!("Locked again: {}", short_list(&open))),
             Err(_) => toast(&ui, st, "Lockdot engine is not running"),
         }
         refresh_status(&ui, st);
@@ -1513,4 +1583,13 @@ fn new_recovery(ui: &MainWindow, st: &St) {
 type BioFn = Box<dyn Fn(&MainWindow, bool, String)>;
 thread_local! {
     static BIO_RESULT: RefCell<Option<BioFn>> = const { RefCell::new(None) };
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn long_lists_stay_short() {
+        let list = |n: usize| super::short_list(&["Chat", "Mail", "Photos", "Music"].map(String::from)[..n]);
+        assert_eq!([list(0), list(1), list(2), list(3), list(4)], ["", "Chat", "Chat and Mail", "Chat, Mail and 1 more", "Chat, Mail and 2 more"]);
+    }
 }

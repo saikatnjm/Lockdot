@@ -47,12 +47,19 @@ fn walk(dir: &Path, out: &mut Vec<DiscoveredApp>) {
             continue;
         }
         out.push(DiscoveredApp {
+            system: id.contains(r"\windows\") || is_terminal(&base),
             id,
             name,
             icon: None,
-            matcher: Matcher { exe_paths: vec![target.clone()], exe_names: vec![base], ..Default::default() },
+            matcher: Matcher { exe_paths: vec![target.clone()], terminal: is_terminal(&base), exe_names: vec![base], ..Default::default() },
         });
     }
+}
+
+fn is_terminal(exe: &str) -> bool {
+    ["cmd.exe", "powershell.exe", "pwsh.exe", "WindowsTerminal.exe", "wt.exe", "alacritty.exe", "wezterm-gui.exe"]
+        .iter()
+        .any(|t| t.eq_ignore_ascii_case(exe))
 }
 
 fn u16_at(b: &[u8], o: usize) -> Option<usize> {

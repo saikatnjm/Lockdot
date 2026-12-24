@@ -121,10 +121,14 @@ pub struct Config {
     pub apps: Vec<AppRule>,
 }
 
+/// 2: quitting no longer turns "start when I log in" off (see the app's
+/// `upgrade_settings`, which turns it back on once).
+pub const CONFIG_VERSION: u32 = 2;
+
 impl Default for Config {
     fn default() -> Self {
         Self {
-            version: 1,
+            version: CONFIG_VERSION,
             lock_type: LockType::Pin,
             secret_hash: None,
             recovery_hash: None,
@@ -335,8 +339,7 @@ mod tests {
 
         // No file yet: defaults, and saving works.
         assert!(Config::load_problem().is_none());
-        let mut good = Config::default();
-        good.secret_hash = Some("hash".into());
+        let good = Config { secret_hash: Some("hash".into()), ..Default::default() };
         good.save().unwrap();
         assert!(Config::load().is_set_up());
 

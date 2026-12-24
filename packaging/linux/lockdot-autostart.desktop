@@ -2,7 +2,7 @@
 Type=Application
 Name=Lockdot engine
 Comment=Lockdot protection engine
-Exec=lockdotd
+Exec=sh -c "systemctl --user start lockdotd.service 2>/dev/null || exec lockdotd"
 Icon=lockdot
 Terminal=false
 NoDisplay=true

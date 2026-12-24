@@ -6,6 +6,26 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-24
+
+### Added
+- The app list has two sections: Other apps, and System for Settings, Terminal, Files, software tools and the like. Search looks in both.
+- The status card has an Unlock button while a locked app is waiting for your PIN. Opening Lockdot no longer brings those lock screens up by itself.
+
+### Changed
+- Turning a lock on locks the app at once, even if it is already open, and asks for your PIN when you go back to it (on macOS, right away). Before, an open app stayed open until you closed it. The same goes for a schedule that starts, a profile switch and the end of a pause.
+- Quit in the tray closes the window and the icon, and your apps stay locked. Open Lockdot to bring the icon back. To stop protection, use Turn protection off in Security (it needs your PIN).
+- Turning protection off lasts until you log in again. It no longer switches off Start when I log in, which left apps unlocked after a restart. If Quit had switched it off for you, it is turned back on once.
+- On Linux and macOS, an engine that is killed starts again by itself and locks your open apps.
+
+### Fixed
+- Locking GNOME Terminal did not cover its open windows, because they belong to another program. They lock now, and commands running inside a locked terminal carry on.
+- Apps written in Python or a similar language are recognised when started from a terminal too.
+- At login on Linux the engine could start outside its service, so nothing restarted it if it stopped.
+- "Unlocked right now" on the status card listed every open app. It now names only apps you locked and then opened, and stays short.
+- The engine uses less CPU when many apps are open: it only keeps a close eye on the locked ones.
+- Turning off one app's lock frees it even when it shares a lock screen with others.
+
 ## [0.3.2] - 2026-12-21
 
 ### Fixed
@@ -95,7 +115,8 @@ fingerprint unlock; relock rules; schedules; profiles; intruder photo;
 wrong-try lockout; recovery code; activity log; lock-all shortcut; optional
 Linux root helper.
 
-[Unreleased]: https://github.com/saikatnjm/Lockdot/compare/v0.3.2...HEAD
+[Unreleased]: https://github.com/saikatnjm/Lockdot/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/saikatnjm/Lockdot/compare/v0.3.2...v0.4.0
 [0.3.2]: https://github.com/saikatnjm/Lockdot/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/saikatnjm/Lockdot/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/saikatnjm/Lockdot/compare/v0.2.0...v0.3.0

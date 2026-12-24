@@ -3,7 +3,7 @@
 //!   lockdot              open Lockdot (setup on first run)
 //!   lockdot lock-all     lock unlocked apps again right now
 //!   lockdot status       show protection status
-//!   lockdot quit         stop protection (asks for your PIN)
+//!   lockdot quit         turn protection off (asks for your PIN)
 //!   lockdot prompt <id>  (used by the engine) show the lock screen
 
 #![cfg_attr(windows, windows_subsystem = "windows")]
@@ -37,7 +37,7 @@ fn print_status() {
                 "ON".to_string()
             };
             println!("Lockdot {} — protection {state}", s.version);
-            println!("Profile: {} · {} apps locked", s.active_profile, s.protected_apps);
+            println!("Profile: {} · {} {} locked", s.active_profile, s.protected_apps, if s.protected_apps == 1 { "app" } else { "apps" });
             if !s.waiting.is_empty() {
                 println!("Waiting for unlock: {}", s.waiting.join(", "));
             }
@@ -93,13 +93,13 @@ fn main() {
         }
         "--help" | "-h" | "help" => {
             println!(
-                "Lockdot {} — phone-style app lock\n\n  lockdot              open Lockdot\n  lockdot lock-all     lock unlocked apps again right now\n  lockdot resume       turn protection back on after a pause\n  lockdot status       show protection status\n  lockdot quit         stop protection (asks for your PIN)\n  lockdot --version    version and credits",
+                "Lockdot {} — phone-style app lock\n\n  lockdot              open Lockdot\n  lockdot lock-all     lock unlocked apps again right now\n  lockdot resume       turn protection back on after a pause\n  lockdot status       show protection status\n  lockdot quit         turn protection off (asks for your PIN)\n  lockdot --version    version and credits",
                 lockdot_core::VERSION
             );
             Ok(())
         }
         "lock-all" => {
-            match ipc::request(&Request::LockAll) {
+            match ipc::request(&Request::LockAll { quiet: false }) {
                 Ok(Response::Ok) => println!("Locked."),
                 _ => {
                     eprintln!("Lockdot engine is not running.");
@@ -127,13 +127,13 @@ fn main() {
             lock::run(id)
         }
         "quit" => settings::run(settings::After::Quit),
+        // The tray's Quit: close the open window, if any.
+        "close" => {
+            single::forward_to_running("close");
+            Ok(())
+        }
         "profile" => settings::run(settings::After::Profile),
         _ => {
-            // If apps are frozen waiting for an unlock, show their lock screen too.
-            if let Some(s) = ipc::status()
-                && !s.waiting.is_empty() {
-                    let _ = ipc::request(&Request::ShowWaiting);
-                }
             settings::run(settings::After::Open)
         }
     };

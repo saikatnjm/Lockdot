@@ -1,7 +1,7 @@
 // First-run wizard and the PIN gate.
 import { Theme } from "theme.slint";
 import { Ui, AppItem } from "state.slint";
-import { Icon, Button, Card, CodeBox, Toggle, AppIcon, LinkText, Divider, SectionTitle } from "widgets.slint";
+import { Icon, Button, Card, CodeBox, Toggle, AppIcon, LinkText, Divider, SectionTitle, Segmented } from "widgets.slint";
 import { SecretEntry } from "secret.slint";
 import { LineEdit, ListView, Palette } from "std-widgets.slint";
 
@@ -294,6 +294,15 @@ export component AppRow inherits VerticalLayout {
     AppLine { app: root.app; }
 }
 
+// Apps or System. A search looks in both, so it steps aside then.
+export component SectionPicker inherits VerticalLayout {
+    if Ui.search == "": Segmented {
+        options: Ui.app-sections;
+        selected <=> Ui.app-section;
+        changed(i) => { Ui.section-changed(); }
+    }
+}
+
 export component AppList inherits Rectangle {
     // While apps load: placeholder rows that gently pulse, instead of blank text.
     property <bool> bright;
@@ -501,6 +510,7 @@ export component SetupView inherits Rectangle {
             text <=> Ui.search;
             edited(t) => { Ui.search-changed(t); }
         }
+        SectionPicker { }
         AppList { vertical-stretch: 1; }
         Button {
             text: Ui.locked-count == 0 ? "Skip for now" : "Lock " + Ui.locked-count + (Ui.locked-count == 1 ? " app" : " apps");

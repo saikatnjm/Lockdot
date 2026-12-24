@@ -1,7 +1,7 @@
 //! The protection engine: watches new processes, freezes locked apps,
 //! opens the lock screen, and handles unlocks, relocks and lockouts.
 
-use crate::{bio, camera, events, os};
+use crate::{bio, camera, events, focus, os};
 use lockdot_core::apps::ProcInfo;
 use lockdot_core::config::Config;
 use lockdot_core::ipc::{ArcStream, Request, Response, StatusInfo};
@@ -57,6 +57,8 @@ struct Group {
     helper_replies: Vec<Sender<Response>>,
     created: Instant,
     retries: u32,
+    /// Notices when you go back to the app while no lock screen is up.
+    watch: Option<focus::Watch>,
 }
 
 /// Fingerprint probe cache: (checked at, method name, probe running).
@@ -105,6 +107,10 @@ pub struct Engine {
     adopt: Option<(HashSet<u32>, HashSet<String>)>,
     /// Apps locked at the last scan.
     locked_seen: HashSet<String>,
+    /// Apps whose lock turned on in the last scan (switch, profile, schedule,
+    /// end of a pause): copies already open are locked right away.
+    newly_locked: Vec<String>,
+    xserver: focus::XServer,
     quit: bool,
 }
 
@@ -135,6 +141,8 @@ impl Engine {
             alive_before: HashSet::new(),
             adopt: None,
             locked_seen: HashSet::new(),
+            newly_locked: vec![],
+            xserver: Default::default(),
             quit: false,
         }
     }
@@ -142,9 +150,7 @@ impl Engine {
     pub fn run(mut self, rx: Receiver<Msg>) {
         #[cfg(target_os = "linux")]
         {
-            if std::env::var_os("LOCKDOT_NO_TRAY").is_none() {
-                self.tray = crate::tray::start(self.tx.clone(), self.tray_state());
-            }
+            self.show_tray();
         }
         // First scan: apps already open when protection starts are frozen too
         // (but never closed if the lock screen is cancelled).
@@ -170,8 +176,9 @@ impl Engine {
                     && newest.is_some()
                     && newest == self.last_pid
                     && self.last_full_scan.elapsed() < SLOW_TICK
-                    // An app process quit: notice it now (relock on exit), not in a second.
-                    && self.app_pids.values().flatten().all(|p| os::is_alive(*p));
+                    // A locked app's process quit: notice it now (relock on exit),
+                    // not in a second. Other apps can wait: checking costs CPU.
+                    && self.locked_seen.iter().filter_map(|a| self.app_pids.get(a)).flatten().all(|p| os::is_alive(*p));
                 if !idle {
                     self.last_pid = newest;
                     self.last_full_scan = Instant::now();
@@ -215,13 +222,17 @@ impl Engine {
         if let Some(exe) = &p.exe {
             let base = lockdot_core::apps::file_name(exe);
             // Shared programs (shells, interpreters) only match through the app's
-            // own cgroup, never by their exe name or path.
+            // own cgroup or, for apps that are scripts, the script's name; never
+            // by their exe name or path.
             if lockdot_core::apps::is_never_lock(&base) {
                 return self
                     .cfg
                     .apps
                     .iter()
-                    .find(|a| p.cgroup.as_deref().is_some_and(|cg| a.matcher.cgroup_tags.iter().any(|t| cg.contains(t.as_str()))))
+                    .find(|a| {
+                        p.cgroup.as_deref().is_some_and(|cg| a.matcher.cgroup_tags.iter().any(|t| cg.contains(t.as_str())))
+                            || a.matcher.matches_script(&base, &p.name)
+                    })
                     .map(|a| a.id.clone());
             }
         }
@@ -248,6 +259,8 @@ impl Engine {
     fn scan(&mut self) {
         let alive = self.alive_apps();
         self.scan_from(alive);
+        let ids = std::mem::take(&mut self.newly_locked);
+        self.relock(ids, "lock turned on", false, false);
     }
 
     fn scan_from(&mut self, alive_before: HashSet<String>) {
@@ -260,7 +273,7 @@ impl Engine {
         let gone: Vec<u32> = self
             .procs
             .iter()
-            .filter(|(p, t)| !alive.contains(p) || (t.app.is_some() && !os::is_alive(**p)))
+            .filter(|(p, t)| !alive.contains(p) || (t.app.as_ref().is_some_and(|a| self.locked_seen.contains(a)) && !os::is_alive(**p)))
             .map(|(p, _)| *p)
             .collect();
         for pid in gone {
@@ -311,8 +324,10 @@ impl Engine {
             let mut app = self.match_app(&info);
             let mut inherited = false;
             if app.is_none() {
-                // Children of a tracked app belong to it.
+                // Children of a tracked app belong to it. Not a terminal's: what
+                // runs inside keeps going (builds, servers), only its window locks.
                 if let Some(parent_app) = self.procs.get(&info.ppid).and_then(|t| t.app.clone())
+                    && !self.cfg.app(&parent_app).is_some_and(|a| a.matcher.terminal)
                     && !matches!(self.status.get(&parent_app), None | Some(Status::Locked)) {
                         app = Some(parent_app);
                         inherited = true;
@@ -332,12 +347,14 @@ impl Engine {
                 self.on_new_process(&id, pid, locked.contains(&id));
             }
         }
+        self.newly_locked = locked.difference(&self.locked_seen).cloned().collect();
+        self.newly_locked.sort();
         self.locked_seen = locked;
     }
 
     fn on_new_process(&mut self, id: &str, pid: u32, locked: bool) {
-        // A lock just turned on never freezes the app mid-use: copies already
-        // running stay open. Only those copies, and only for that app.
+        // Copies already running when a lock is turned on are an open session
+        // here; the caller then locks them together, on one lock screen.
         let adopt = self.adopt.as_ref().is_some_and(|(pids, before)| pids.contains(&pid) && !before.contains(id));
         // Every earlier copy has quit, so this is a new start: it asks again,
         // also within the few seconds before relock-on-exit kicks in.
@@ -361,10 +378,11 @@ impl Engine {
                 if !os::suspend(pid) {
                     return; // not ours to stop (another user's process)
                 }
-                if let Some(group) = self.groups.get_mut(&g) {
-                    group.pids.insert(pid);
+                // A new copy: you opened the app again. (One seen before is
+                // only being matched again after a settings change.)
+                if self.groups.get_mut(&g).is_some_and(|group| group.pids.insert(pid)) {
+                    self.open_prompt(g);
                 }
-                self.open_prompt(g);
             }
             Status::Locked => {
                 if !os::suspend(pid) {
@@ -386,7 +404,7 @@ impl Engine {
         }
         self.groups.insert(
             id,
-            Group { apps, pids, from_launch, conn: None, child: None, helper_replies: vec![], created: Instant::now(), retries: 0 },
+            Group { apps, pids, from_launch, conn: None, child: None, helper_replies: vec![], created: Instant::now(), retries: 0, watch: None },
         );
         self.refresh_tray();
         id
@@ -411,6 +429,25 @@ impl Engine {
 
     fn housekeeping(&mut self) {
         let now = Instant::now();
+
+        // You went back to a frozen app: ask now.
+        let mut visited = vec![];
+        let mut watching = false;
+        for (id, g) in self.groups.iter_mut() {
+            if let Some(w) = g.watch.as_mut() {
+                watching = true;
+                // Keep watching behind an open lock screen too, to know what's active.
+                if w.visited(&g.pids, &mut self.xserver) && g.child.is_none() && g.conn.is_none() {
+                    visited.push(*id);
+                }
+            }
+        }
+        if !watching {
+            self.xserver.close();
+        }
+        for g in visited {
+            self.open_prompt(g);
+        }
 
         // Lock screens that went away without an answer.
         let mut exited = vec![];
@@ -471,7 +508,7 @@ impl Engine {
             }
         }
         if !relock.is_empty() {
-            self.relock(relock, "timer");
+            self.relock(relock, "timer", self.cfg.relock.close_on_relock, false);
         }
 
         // Pause ended.
@@ -479,6 +516,7 @@ impl Engine {
             self.paused_until = None;
             audit::log("resumed", None, None);
             self.refresh_tray();
+            self.scan(); // locks what was opened meanwhile
         }
 
         if now.duration_since(self.last_heartbeat) > Duration::from_secs(30) {
@@ -489,7 +527,9 @@ impl Engine {
     }
 
     /// Lock open apps again. Closed apps simply become locked.
-    fn relock(&mut self, ids: Vec<String>, reason: &str) {
+    /// `close` closes them instead of freezing them. `quiet` shows no lock
+    /// screen yet: each app asks when you go back to it.
+    fn relock(&mut self, ids: Vec<String>, reason: &str, close: bool, quiet: bool) {
         if self.paused() {
             return;
         }
@@ -506,7 +546,7 @@ impl Engine {
                 self.status.insert(id, Status::Locked);
                 continue;
             }
-            if self.cfg.relock.close_on_relock {
+            if close {
                 for p in &pids {
                     os::kill(*p);
                 }
@@ -514,9 +554,18 @@ impl Engine {
             } else {
                 for p in &pids {
                     os::suspend(*p);
-                    frozen_pids.insert(*p);
                 }
-                frozen_apps.push(id.clone());
+                if quiet && focus::SUPPORTED {
+                    let pids: HashSet<u32> = pids.into_iter().collect();
+                    let watch = focus::Watch::new(&pids, false);
+                    let g = self.new_group(vec![id.clone()], pids, false);
+                    if let Some(group) = self.groups.get_mut(&g) {
+                        group.watch = Some(watch);
+                    }
+                } else {
+                    frozen_pids.extend(pids);
+                    frozen_apps.push(id.clone());
+                }
             }
             audit::log("relocked", Some(&self.app_name(&id)), Some(reason));
         }
@@ -526,7 +575,7 @@ impl Engine {
         }
     }
 
-    fn lock_all(&mut self, reason: &str) {
+    fn lock_all(&mut self, reason: &str, quiet: bool) {
         let ids: Vec<String> = self
             .status
             .iter()
@@ -534,7 +583,7 @@ impl Engine {
             .map(|(k, _)| k.clone())
             .filter(|k| self.cfg.locked_apps().iter().any(|a| &a.id == k))
             .collect();
-        self.relock(ids, reason);
+        self.relock(ids, reason, self.cfg.relock.close_on_relock, quiet);
     }
 
     // ---------- resolving lock screens ----------
@@ -576,7 +625,12 @@ impl Engine {
                 audit::log("cancelled", Some(&self.app_name(a)), Some(why));
             }
         } else {
-            // Stay frozen; the user can unlock later from the tray or by opening Lockdot.
+            // Stay frozen; it asks again when the user goes back to it (or from
+            // the tray, or Unlock in Lockdot).
+            match group.watch.as_mut() {
+                Some(w) => w.closed(),
+                None => group.watch = Some(focus::Watch::new(&group.pids, true)),
+            }
             group.conn = None;
             if let Some(c) = group.child.take() {
                 kill_reap(c);
@@ -621,12 +675,24 @@ impl Engine {
 
     fn release_unlocked_groups(&mut self) {
         let locked = self.cfg.locked_apps().iter().map(|a| a.id.clone()).collect::<HashSet<_>>();
-        let stale: Vec<u64> = self
-            .groups
-            .iter()
-            .filter(|(_, g)| g.apps.iter().all(|a| !locked.contains(a)))
-            .map(|(id, _)| *id)
-            .collect();
+        let mut stale = vec![];
+        for (id, g) in self.groups.iter_mut() {
+            if g.apps.iter().all(|a| !locked.contains(a)) {
+                stale.push(*id);
+                continue;
+            }
+            // Some apps of a shared lock screen are no longer locked: free those.
+            let (keep, free): (Vec<_>, Vec<_>) = g.apps.drain(..).partition(|a| locked.contains(a));
+            g.apps = keep;
+            for a in free {
+                for p in self.app_pids.get(&a).into_iter().flatten() {
+                    if g.pids.remove(p) {
+                        os::resume(*p);
+                    }
+                }
+                self.status.insert(a, Status::Unlocked { at: Instant::now(), empty_since: None });
+            }
+        }
         for g in stale {
             self.drop_group(g, Response::Close);
         }
@@ -712,7 +778,7 @@ impl Engine {
             }
             Msg::ScreenLocked => {
                 if self.cfg.relock.on_screen_lock {
-                    self.lock_all("screen locked");
+                    self.lock_all("screen locked", false);
                 }
             }
             Msg::BioDone { prompt, result, reply } => match result {
@@ -734,7 +800,7 @@ impl Engine {
             },
             Msg::Tray(cmd) => match cmd {
                 TrayCmd::Open => spawn_ui(&[]),
-                TrayCmd::LockAll => self.lock_all("tray"),
+                TrayCmd::LockAll => self.lock_all("tray", false),
                 TrayCmd::ShowWaiting => self.show_waiting(),
                 TrayCmd::ToggleGuest => {
                     let guest = self.cfg.profiles.iter().find(|p| p.lock_everything).map(|p| p.name.clone());
@@ -745,12 +811,50 @@ impl Engine {
                         self.set_profile(&name);
                     }
                 }
-                TrayCmd::Quit => spawn_ui(&["quit"]),
+                TrayCmd::Quit => self.quit_app(),
             },
         }
     }
 
+    /// The tray's Quit closes Lockdot's window and icon. Protection stays on:
+    /// turning that off needs the PIN, inside the app.
+    fn quit_app(&mut self) {
+        if !self.cfg.is_set_up() {
+            self.quit = true; // nothing to protect yet
+            return;
+        }
+        spawn_ui(&["close"]);
+        #[cfg(target_os = "linux")]
+        if let Some(t) = self.tray.take() {
+            t.shutdown();
+        }
+        events::notify("Your apps stay locked", "Lockdot keeps protecting them. Open Lockdot to bring the icon back or to turn protection off.");
+    }
+
+    /// Put the tray icon (back) up.
+    fn show_tray(&mut self) {
+        #[cfg(target_os = "linux")]
+        if self.tray.is_none() && std::env::var_os("LOCKDOT_NO_TRAY").is_none() {
+            self.tray = crate::tray::start(self.tx.clone(), self.tray_state());
+        }
+    }
+
+    /// Ask for every waiting app, the quietly locked ones on one lock screen.
     fn show_waiting(&mut self) {
+        let mut quiet: Vec<u64> = self.groups.iter().filter(|(_, g)| g.watch.is_some() && g.child.is_none() && g.conn.is_none()).map(|(id, _)| *id).collect();
+        quiet.sort();
+        if let Some((first, rest)) = quiet.split_first() {
+            for id in rest {
+                let Some(g) = self.groups.remove(id) else { continue };
+                for a in &g.apps {
+                    self.status.insert(a.clone(), Status::Waiting(*first));
+                }
+                if let Some(into) = self.groups.get_mut(first) {
+                    into.apps.extend(g.apps);
+                    into.pids.extend(g.pids);
+                }
+            }
+        }
         let ids: Vec<u64> = self.groups.keys().copied().collect();
         for g in ids {
             self.open_prompt(g);
@@ -770,21 +874,25 @@ impl Engine {
         let _ = self.cfg.save();
         audit::log("profile", None, Some(&p.name));
         self.release_unlocked_groups();
-        self.rescan_all(true);
-        if p.lock_everything {
-            self.lock_all("guest mode");
-        }
+        self.rescan_all(p.lock_everything);
         self.refresh_tray();
     }
 
-    /// Re-match every known process (after settings change).
-    fn rescan_all(&mut self, adopt: bool) {
+    /// Re-match every known process (after settings change) and lock the open
+    /// apps whose lock was just turned on, or every locked app (`all`: Guest).
+    fn rescan_all(&mut self, all: bool) {
         let alive = self.alive_apps();
-        self.adopt = adopt.then(|| (self.procs.keys().copied().collect(), self.locked_seen.clone()));
+        self.adopt = Some((self.procs.keys().copied().collect(), self.locked_seen.clone()));
         self.procs.clear();
         self.app_pids.clear();
         self.scan_from(alive);
         self.adopt = None;
+        let newly = std::mem::take(&mut self.newly_locked);
+        if all {
+            self.relock(self.locked_seen.iter().cloned().collect(), "guest mode", self.cfg.relock.close_on_relock, true);
+        } else {
+            self.relock(newly, "lock turned on", false, true);
+        }
         self.sync_helper();
     }
 
@@ -793,27 +901,27 @@ impl Engine {
         Some(match req {
             Request::Status => Response::Status(self.status_info()),
             Request::Reload => {
-                // Catch up on what started under the old settings first, so an
-                // app opened just before its lock was turned on isn't frozen,
-                // and one starting right now isn't let through.
+                // Catch up on what started under the old settings first, so
+                // open apps and new starts are told apart.
                 self.scan();
                 let old_profile = self.cfg.active_profile.clone();
                 self.cfg = Config::load();
                 self.biometric.lock().unwrap().0 = None;
                 self.release_unlocked_groups();
-                self.rescan_all(true);
-                if self.cfg.active_profile != old_profile && self.cfg.profile().lock_everything {
-                    self.lock_all("guest mode");
-                }
+                self.rescan_all(self.cfg.active_profile != old_profile && self.cfg.profile().lock_everything);
                 self.refresh_tray();
                 Response::Ok
             }
-            Request::LockAll => {
-                self.lock_all("lock all");
+            Request::LockAll { quiet } => {
+                self.lock_all("lock all", quiet);
                 Response::Ok
             }
             Request::ShowWaiting => {
                 self.show_waiting();
+                Response::Ok
+            }
+            Request::ShowTray => {
+                self.show_tray();
                 Response::Ok
             }
             Request::PromptHello { prompt } => {
@@ -912,7 +1020,9 @@ impl Engine {
                 if minutes == 0 {
                     self.paused_until = None;
                     audit::log("resumed", None, None);
+                    self.scan(); // locks what was opened meanwhile
                 } else {
+                    self.locked_seen.clear();
                     self.paused_until = Some(Instant::now() + Duration::from_secs(minutes as u64 * 60));
                     self.release_all();
                     audit::log("paused", None, Some(&format!("{minutes} min")));
@@ -936,7 +1046,7 @@ impl Engine {
             Request::Quit { secret } => {
                 let (ok, resp) = if self.cfg.is_set_up() { self.check_secret(&secret, false) } else { (true, Response::Verified { ok: true, attempts_left: 0, wait_secs: 0 }) };
                 if ok {
-                    audit::log("stopped", None, Some("quit by user"));
+                    audit::log("stopped", None, Some("turned off with the PIN"));
                     self.quit = true;
                 }
                 resp
@@ -983,10 +1093,12 @@ impl Engine {
             .flat_map(|g| g.apps.iter())
             .map(|a| self.app_name(a))
             .collect();
+        // Only apps with a lock: the others are simply open.
+        let locked = self.locked_now();
         let unlocked: Vec<String> = self
             .status
             .iter()
-            .filter(|(id, s)| matches!(s, Status::Unlocked { .. }) && self.app_pids.get(*id).is_some_and(|p| !p.is_empty()))
+            .filter(|(id, s)| locked.contains(*id) && matches!(s, Status::Unlocked { .. }) && self.app_pids.get(*id).is_some_and(|p| !p.is_empty()))
             .map(|(id, _)| self.app_name(id))
             .collect();
         StatusInfo {

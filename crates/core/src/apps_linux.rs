@@ -104,9 +104,21 @@ fn parse_desktop(path: &Path, id: &str) -> Option<DiscoveredApp> {
     let name = kv.get("Name@local").or_else(|| kv.get("Name"))?.clone();
     let exec = kv.get("Exec").cloned().unwrap_or_default();
     let stem = id.trim_end_matches(".desktop").to_string();
-    let matcher = build_matcher(&stem, &exec, kv.get("X-Flatpak").map(String::as_str), kv.get("TryExec").map(String::as_str));
+    let categories: Vec<&str> = kv.get("Categories").map(|c| c.split(';').collect()).unwrap_or_default();
+    let mut matcher = build_matcher(&stem, &exec, kv.get("X-Flatpak").map(String::as_str), kv.get("TryExec").map(String::as_str));
+    matcher.terminal = categories.contains(&"TerminalEmulator");
+    if stem == "org.gnome.Terminal" {
+        // Its windows belong to a background server, not to the launcher.
+        matcher.exe_names.push("gnome-terminal-server".into());
+    }
+    let system = is_system(&categories);
     let icon = kv.get("Icon").and_then(|i| find_icon(i, path));
-    Some(DiscoveredApp { id: id.to_string(), name, icon, matcher })
+    Some(DiscoveredApp { id: id.to_string(), name, icon, matcher, system })
+}
+
+/// Settings, terminals, files, software and other parts of the system.
+fn is_system(categories: &[&str]) -> bool {
+    categories.iter().any(|c| matches!(*c, "Settings" | "System" | "TerminalEmulator" | "FileManager" | "PackageManager"))
 }
 
 /// systemd unit-name escaping used in app scope names ('-' becomes "\x2d").

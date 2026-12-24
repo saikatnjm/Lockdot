@@ -10,6 +10,9 @@ mod camera;
 mod v4l2;
 mod engine;
 mod events;
+#[cfg_attr(target_os = "linux", path = "focus_linux.rs")]
+#[cfg_attr(not(target_os = "linux"), path = "focus_other.rs")]
+mod focus;
 mod os;
 #[cfg(target_os = "linux")]
 mod helper_link;
@@ -126,6 +129,11 @@ fn main() {
     engine.tamper_notice();
     engine.run(rx);
     log("stopped");
+    if terminated() {
+        // Ended by a signal, not by the user's PIN: the failure code makes
+        // systemd (Linux) and launchd (macOS) start the engine again.
+        std::process::exit(143);
+    }
 }
 
 /// One client connection: requests in, replies out.

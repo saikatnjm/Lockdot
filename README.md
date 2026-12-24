@@ -19,10 +19,12 @@ Website: https://saikatnjm.github.io/Lockdot/
 - Re-lock when the app closes, after X minutes, or when the screen locks or the computer sleeps. Option to close the app instead of freezing it.
 - Profiles: Personal, Work and Guest (Guest locks every app you chose in any profile, for lending your computer). Switch from the tray.
 - Schedules: lock some apps only at certain times.
-- Lock all / Unlock all: one click per section of the app list.
+- Two sections, Other apps and System (Settings, Terminal, Files, software tools), each with Lock all / Unlock all.
+- Turning a lock on locks the app at once, even if it is already open, and asks when you go back to it (on macOS, right away). Nothing is closed.
 - Lock again: tray or `lockdot lock-all` (bind it to a keyboard shortcut) re-locks apps you unlocked.
 - Wrong-attempt protection: after 5 wrong tries a waiting period that doubles each time, plus an optional intruder photo from the webcam (stays on your computer).
-- Lock the locker: settings, pausing, switching to a less protective profile and quitting all need your PIN.
+- Lock the locker: settings, pausing, switching to a less protective profile and turning protection off all need your PIN.
+- Always on: closing the window or choosing Quit in the tray keeps your apps locked, and protection comes back after a restart, a shutdown or a killed engine (Linux with systemd, macOS).
 - Protection health: clear on/off status. If the engine is killed, the next start warns "Protection stopped unexpectedly".
 - Recovery code, shown once at setup, to reset a forgotten PIN.
 - Local activity log: unlocks, failed attempts, relocks.
@@ -74,7 +76,8 @@ sudo lockdot-helper uninstall
 
 Lockdot is a privacy lock, not a security boundary. Be aware:
 
-- An administrator or root user, or anyone who can kill processes as you, can stop it. The next start warns you.
+- An administrator or root user, or anyone who can run commands as you, can stop it. The next start warns you.
+- Locking a terminal locks its window. Commands already running inside it carry on.
 - App data on disk is not encrypted. Use disk encryption for that.
 - On GNOME Wayland, apps cannot force windows on top, so a frozen app's window may stay visible behind the lock screen, and GNOME may offer "Force quit" if you click it.
 - The tray icon on GNOME needs the AppIndicator extension (on by default in Ubuntu).

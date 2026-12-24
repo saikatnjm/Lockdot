@@ -185,7 +185,23 @@ fn install_from(url: &str, digest: &str, version: &str, work: &Path, dir: &Path)
         std::fs::rename(&tmp, &to).map_err(|e| format!("Couldn't replace {name}: {e}"))?;
     }
     refresh_icon(&src.join("lockdot.svg"));
+    refresh_service(&src.join("lockdotd.service"));
     Ok(())
+}
+
+/// Same for the background service of a per-user install (best effort).
+fn refresh_service(new_unit: &Path) {
+    let Some(home) = std::env::var_os("HOME") else { return };
+    let target = PathBuf::from(home).join(".config/systemd/user/lockdotd.service");
+    if !new_unit.exists() || !target.exists() {
+        return;
+    }
+    let tmp = target.with_extension("service.new");
+    if std::fs::copy(new_unit, &tmp).is_err() || std::fs::rename(&tmp, &target).is_err() {
+        let _ = std::fs::remove_file(&tmp);
+        return;
+    }
+    let _ = quiet(Command::new("systemctl").args(["--user", "daemon-reload"])).status();
 }
 
 /// Bring the app icon up to date too (a new logo would otherwise never reach

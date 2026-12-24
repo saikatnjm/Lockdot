@@ -186,7 +186,7 @@ page("guide", "How Lockdot works: every button explained, with pictures | Lockdo
      + [(f"{G_TRAY[0]}|tray", f"<p>{G_TRAY[1]}</p>" + G_JS)],
      [("Do I need to use all of this?", "No. Lock a few apps and you're done. Everything else is optional."),
       ("What's the difference between Lock all and Lock them now?", "Lock all switches every app in a list to locked, for good. Lock them now only re-locks the apps you unlocked that are still open; your list doesn't change."),
-      ("Does closing the window turn Lockdot off?", "No. Protection keeps running in the background. Only Quit Lockdot, with your PIN, stops it.")],
+      ("Does closing the window turn Lockdot off?", "No. Protection keeps running in the background. Quit in the top bar doesn't stop it either. Only Turn protection off (in Security), with your PIN, does.")],
      keywords=["lockdot guide", "how to use lockdot", "app lock help"])
 
 page("under-the-hood", "Under the hood: how Lockdot protects your apps | Lockdot",
@@ -207,6 +207,7 @@ page("under-the-hood", "Under the hood: how Lockdot protects your apps | Lockdot
           "<b>Detection</b>: when something is locked, the engine checks for new processes every 120 ms (once a second when nothing is locked). The first check is just the newest process ID, so an idle check costs almost nothing.",
           "<b>Freezing</b>: a matching process, and the processes it starts, are paused at once. Linux and macOS: <code>SIGSTOP</code>, later <code>SIGCONT</code>. Windows: <code>NtSuspendProcess</code> / <code>NtResumeProcess</code>. A frozen app can't draw, read files or send anything until you unlock it.",
           "<b>The lock screen</b> is a separate window that sends your entry to the engine. Right: the app resumes. Cancel: it stays frozen, or is closed if it had only just started.",
+          "<b>Locking an app that is already open</b> freezes it at once; the lock screen waits until you go back to its window. Linux: the engine sees messages pile up unread for the frozen window (only their size) and which X11 window is active. Windows: the foreground window. macOS: it asks right away.",
           "<b>Lock again</b>: on app exit, on screen lock or sleep (from the desktop's session signals), after a timer, or now from the tray, the button or <code>lockdot lock-all</code>.")),
       ("Strict mode: block before start|strict", "<p>Without the helper, an app may get a moment of CPU time before it is frozen. With strict mode on (Linux), "
        "<code>lockdot-helper</code> uses the kernel's <b>fanotify</b> with <code>FAN_OPEN_EXEC_PERM</code>: the kernel pauses every start of a locked program "
@@ -224,7 +225,8 @@ page("under-the-hood", "Under the hood: how Lockdot protects your apps | Lockdot
        "What Lockdot does is make that visible.</p>" + bullets(
           "While running, the engine keeps a marker file with a timestamp. A normal stop removes it; a force-kill or crash leaves it behind.",
           "If the engine starts and finds a marker newer than the last boot, it was killed. You see <b>Protection was stopped</b> in Activity and a warning in the window.",
-          "Quitting from the tray or the window always asks for your PIN.")),
+          "Quit in the tray only closes the window and the icon. Turning protection off always asks for your PIN, and it comes back at your next login.",
+          "If the engine is killed on Linux (systemd) or macOS, the system starts it again and it locks your open apps.")),
       ("Updates are checked|updates", bullets(
           "<b>Check now</b> asks GitHub's releases API what's new. Nothing downloads until you tap <b>Update now</b>.",
           "On a Linux user install, the archive is checked against the SHA-256 digest GitHub publishes for it, and the new program must report the expected version, before anything is replaced. Files are swapped by atomic rename.",
@@ -274,9 +276,9 @@ page("install", "Install, Update or Uninstall Lockdot (Windows, Mac, Linux) | Lo
        "If you turned on strict mode, first run <code>sudo lockdot-helper uninstall</code>.</p>"
        "<h3>Windows</h3><p>Right-click <b>uninstall.ps1</b> in the unzipped folder, then <b>Run with PowerShell</b>. "
        "Settings stay in <code>%APPDATA%\\lockdot</code>; delete that folder to remove them too.</p>"
-       "<h3>macOS</h3><p>Quit Lockdot, drag <b>Lockdot.app</b> to the Bin, and delete "
+       "<h3>macOS</h3><p>In Lockdot, turn protection off (Security), drag <b>Lockdot.app</b> to the Bin, and delete "
        "<code>~/Library/LaunchAgents/io.github.saikatnjm.lockdotd.plist</code>. Settings are in <code>~/Library/Application Support/lockdot</code>.</p>"
-       "<p>To stop protection without removing anything, open Lockdot, go to Security and tap <b>Quit Lockdot</b> (it asks for your PIN).</p>")],
+       "<p>To stop protection without removing anything, open Lockdot, go to Security and tap <b>Turn protection off</b> (it asks for your PIN).</p>")],
      [("Does Lockdot update itself?", "No. It checks only when you tap Check now, shows what's new, and installs only if you choose to."),
       ("Can I go back to an older version?", "Yes. About, All versions, then Go back. Or download any version from GitHub Releases."),
       ("Do I lose my settings when I update or uninstall?", "Updates keep everything. Uninstalling keeps your settings unless you delete the settings folder (or use --purge on Linux).")],

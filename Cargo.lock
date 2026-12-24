@@ -2742,7 +2742,7 @@ dependencies = [
 
 [[package]]
 name = "lockdot"
-version = "0.3.2"
+version = "0.4.0"
 dependencies = [
  "chrono",
  "dirs",
@@ -2755,7 +2755,7 @@ dependencies = [
 
 [[package]]
 name = "lockdot-core"
-version = "0.3.2"
+version = "0.4.0"
 dependencies = [
  "argon2",
  "chrono",
@@ -2770,7 +2770,7 @@ dependencies = [
 
 [[package]]
 name = "lockdot-daemon"
-version = "0.3.2"
+version = "0.4.0"
 dependencies = [
  "block2 0.6.2",
  "chrono",
@@ -2786,12 +2786,13 @@ dependencies = [
  "serde_json",
  "windows",
  "windows-sys 0.61.2",
+ "x11rb",
  "zbus",
 ]
 
 [[package]]
 name = "lockdot-helper"
-version = "0.3.2"
+version = "0.4.0"
 dependencies = [
  "libc",
  "lockdot-core",

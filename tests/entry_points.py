@@ -428,7 +428,7 @@ def timing_gaps():
         time.sleep(0.6)
         kill_all(old)
         time.sleep(0.4)
-        e.mark = len(e.prompts())
+        e.mark = 0  # the open copy was locked too: its lock screen is still up
         subprocess.Popen([FAKE, f])
 
     def prep_unlocked(e, f):

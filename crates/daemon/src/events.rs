@@ -12,6 +12,15 @@ pub fn start(tx: Sender<Msg>) {
         (true, "org.freedesktop.login1.Session", "Lock"),
         (true, "org.freedesktop.login1.Manager", "PrepareForSleep"),
     ];
+    std::thread::Builder::new()
+        .name("watch-switches".into())
+        .stack_size(256 * 1024)
+        .spawn(|| {
+            if let Err(e) = watch_app_switches() {
+                crate::log(&format!("app switches unavailable: {e}"));
+            }
+        })
+        .ok();
     for (system, iface, member) in watches {
         let tx = tx.clone();
         std::thread::Builder::new()
@@ -24,6 +33,21 @@ pub fn start(tx: Sender<Msg>) {
             })
             .ok();
     }
+}
+
+/// GNOME tells everyone when the active app changes (not which one).
+#[cfg(target_os = "linux")]
+fn watch_app_switches() -> zbus::Result<()> {
+    let conn = zbus::blocking::Connection::session()?;
+    let rule = zbus::MatchRule::builder()
+        .msg_type(zbus::message::Type::Signal)
+        .interface("org.gnome.Shell.Introspect")?
+        .member("RunningApplicationsChanged")?
+        .build();
+    for _ in zbus::blocking::MessageIterator::for_match_rule(rule, &conn, Some(8))? {
+        crate::focus::APP_SWITCHES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    }
+    Ok(())
 }
 
 #[cfg(target_os = "linux")]

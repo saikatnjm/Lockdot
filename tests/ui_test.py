@@ -554,11 +554,11 @@ def scenario_tray_quit_with_window_open():
                 break
             time.sleep(0.1)
         time.sleep(3.0)
-        # What the tray's "Quit Lockdot…" runs.
+        # What `lockdot quit` runs (turn protection off).
         r = subprocess.run([UI, "quit"], env=dict(sb.env, LOCKDOT_SCRIPT=sb.script("q.txt", "wait 2000\n")),
                            capture_output=True, text=True, timeout=30)
         out, _ = first.communicate(timeout=30)
-        check("tray Quit with the window open stops the engine", r.returncode == 0 and first.returncode == 0 and sb.status() is None,
+        check("`lockdot quit` with the window open turns protection off", r.returncode == 0 and first.returncode == 0 and sb.status() is None,
               f"second={r.returncode} first={first.returncode} engine={sb.status()}\n{out[-400:]}")
     finally:
         sb.close()
@@ -710,6 +710,135 @@ shot 02-failed
     finally:
         sb.close()
 
+def scenario_tray_quit_keeps_protection():
+    """The tray's Quit closes the window; the engine and start at login stay on."""
+    sb = Sandbox("tray-close")
+    sb.configure()
+    sb.start_engine()
+    try:
+        env = dict(sb.env, LOCKDOT_SCRIPT=sb.script("first.txt", "expect Lockdot is locked\ntype 2468\nwait 20000\n"))
+        t0 = time.time()
+        first = subprocess.Popen([UI], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        port = os.path.join(sb.env["LOCKDOT_DATA_DIR"], "ui.port")
+        wait_for(lambda: os.path.exists(port), 5)
+        time.sleep(1.5)
+        r = subprocess.run([UI, "close"], env=sb.env, capture_output=True, timeout=30)
+        first.wait(timeout=30)
+        st = sb.status() or {}
+        check("tray Quit closes the window", r.returncode == 0 and time.time() - t0 < 12, f"{time.time() - t0:.1f}s")
+        check("and protection stays on", st.get("protecting") is True, json.dumps(st))
+    finally:
+        sb.close()
+
+def scenario_turn_off_keeps_login():
+    """Turning protection off lasts until the next login: start at login stays on."""
+    sb = Sandbox("turn-off")
+    sb.configure()
+    sb.start_engine()
+    cfg = os.path.join(sb.env["LOCKDOT_CONFIG_DIR"], "config.toml")
+    try:
+        code, out = sb.run_ui("""
+type 2468
+wait 600
+tap Security
+wait 300
+scroll 230 500 -2000
+wait 300
+shot 01-button
+tap Turn protection off
+wait 600
+expect Protection is off until you log in again or turn it on here.
+shot 02-off
+""")
+        check("turning protection off stops the engine", code == 0 and sb.status() is None, out)
+        entry = open(sb.autostart).read() if os.path.exists(sb.autostart) else ""
+        check("and a restart still protects", "start_on_login = true" in open(cfg).read() and "Hidden=true" not in entry, entry)
+    finally:
+        sb.close()
+
+def scenario_old_quit_is_repaired():
+    """Before 0.4, Quit turned start at login off. That is undone once, and only once."""
+    sb = Sandbox("upgrade")
+    sb.configure()
+    cfg = os.path.join(sb.env["LOCKDOT_CONFIG_DIR"], "config.toml")
+    text = open(cfg).read().replace("start_on_login = true", "start_on_login = false")
+    open(cfg, "w").write(text)
+    sb.start_engine()
+    try:
+        code, out = sb.run_ui("type 2468\nwait 600\nexpect Lockdot starts when you log in again, so a restart keeps your apps locked. You can change this in Security.\nshot 01\n")
+        entry = open(sb.autostart).read() if os.path.exists(sb.autostart) else ""
+        check("start at login is back on after the update", code == 0 and "start_on_login = true" in open(cfg).read()
+              and "Exec=" in entry, out + entry)
+        open(cfg, "a").close()
+        text = open(cfg).read().replace("start_on_login = true", "start_on_login = false")
+        open(cfg, "w").write(text)
+        sb.run_ui("type 2468\nwait 600\n")
+        check("turning it off yourself is respected", "start_on_login = false" in open(cfg).read())
+    finally:
+        sb.close()
+
+def scenario_sections_and_instant_lock(fake):
+    """Apps and System sections; an open app locks the moment its switch is turned on."""
+    sb = Sandbox("sections")
+    sb.configure(fake=fake)
+    d = os.path.join(sb.tmp, "apps", "applications")
+    os.makedirs(d)
+    sb.env["LOCKDOT_APPS_DIR"] = os.path.join(sb.tmp, "apps")
+    def entry(name, cats, exe):
+        with open(os.path.join(d, name.lower() + ".desktop"), "w") as f:
+            f.write(f"[Desktop Entry]\nType=Application\nName={name}\nExec={exe}\nCategories={cats}\n")
+    entry("Chat", "Network;", fake)
+    for n, c in (("Terminal", "GNOME;System;TerminalEmulator;"), ("Settings", "GNOME;Settings;"), ("Files", "Utility;FileManager;")):
+        entry(n, c, "lockdot-test-" + n.lower())
+    for n in ("Browser", "Photos", "Music"):
+        entry(n, "Utility;", "lockdot-test-" + n.lower())
+    cfg = os.path.join(sb.env["LOCKDOT_CONFIG_DIR"], "config.toml")
+    text = open(cfg).read().replace('apps = ["fakeapp"]', "apps = []").split("[[apps]]")[0]
+    open(cfg, "w").write(text)
+    sb.env["LOCKDOT_PROMPT_SCRIPT"] = sb.script("p.txt", "wait 60000\n")
+    sb.start_engine()
+    app = App(fake, sb.tmp)
+    try:
+        code, out = sb.run_ui("""
+type 2468
+wait 600
+expect NOT LOCKED · 4
+expect Chat
+absent Terminal
+shot 01-apps
+tap System
+wait 200
+expect NOT LOCKED · 3
+expect Terminal
+expect Settings
+expect Files
+absent Chat
+tap Lock all
+wait 800
+expect System · 3 locked
+shot 02-system
+tap Other apps
+wait 200
+expect NOT LOCKED · 4
+""")
+        check("apps are split into Other apps and System", code == 0, out)
+        check("an app with no lock keeps running", app.running())
+        code, out = sb.run_ui("""
+type 2468
+wait 600
+tap Lock all
+wait 900
+expect Other apps · 4 locked
+expect Unlock
+shot 03-waiting
+""")
+        check("locking an open app offers Unlock on the status card", code == 0, out)
+        check("the open app is frozen at once, not closed", app.frozen())
+        check("the lock screen is waiting for it", "Chat" in (sb.status() or {}).get("waiting", []), json.dumps(sb.status()))
+    finally:
+        app.kill()
+        sb.close()
+
 def scenario_engine_fails_to_start():
     """An engine that exits at once is reported, not silently ignored."""
     sb = Sandbox("engine-fails")
@@ -769,6 +898,10 @@ def main():
     scenario_link_and_shortcut_fallbacks()
     scenario_shortcut_added()
     scenario_start_at_login()
+    scenario_tray_quit_keeps_protection()
+    scenario_turn_off_keeps_login()
+    scenario_old_quit_is_repaired()
+    scenario_sections_and_instant_lock(fake)
     scenario_engine_fails_to_start()
     scenario_strict_mode_command()
     shutil.rmtree(tmp, ignore_errors=True)

@@ -19,6 +19,9 @@ pub struct Matcher {
     /// macOS app bundle path prefix, e.g. "/Applications/Slack.app/Contents/".
     #[serde(default)]
     pub bundle_prefix: Option<String>,
+    /// A terminal: programs started inside it aren't part of the app.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub terminal: bool,
 }
 
 /// What we know about one running process.
@@ -37,6 +40,14 @@ impl Matcher {
             && self.exe_names.is_empty()
             && self.cgroup_tags.is_empty()
             && self.bundle_prefix.is_none()
+    }
+
+    /// An app that is itself a script (Python, GJS, Perl, Ruby): the process is
+    /// the interpreter `exe`, and Linux names it after the script (first 15
+    /// letters). Shell scripts are left out: they are mostly launchers.
+    pub fn matches_script(&self, exe: &str, name: &str) -> bool {
+        ["python", "gjs", "perl", "ruby"].iter().any(|i| exe.starts_with(i))
+            && self.exe_names.iter().any(|n| !name.is_empty() && n.as_bytes()[..n.len().min(15)] == *name.as_bytes())
     }
 
     pub fn matches(&self, p: &ProcInfo) -> bool {
@@ -102,6 +113,8 @@ pub struct DiscoveredApp {
     pub name: String,
     pub icon: Option<String>,
     pub matcher: Matcher,
+    /// Part of the system (settings, terminal, files, software...).
+    pub system: bool,
 }
 
 impl DiscoveredApp {
@@ -185,7 +198,7 @@ mod tests {
             exe_paths: vec!["/usr/lib/firefox/firefox".into()],
             exe_names: vec!["code".into()],
             cgroup_tags: vec!["app-flatpak-org.telegram.desktop-".into()],
-            bundle_prefix: None,
+            ..Default::default()
         };
         let mut p = ProcInfo { exe: Some("/usr/lib/firefox/firefox".into()), ..Default::default() };
         assert!(m.matches(&p));
@@ -195,6 +208,15 @@ mod tests {
         assert!(!m.matches(&p));
         p.cgroup = Some("0::/user.slice/app-flatpak-org.telegram.desktop-1234.scope".into());
         assert!(m.matches(&p));
+    }
+
+    #[test]
+    fn script_apps() {
+        let m = Matcher { exe_names: vec!["software-properties-gtk".into(), "code".into()], ..Default::default() };
+        assert!(m.matches_script("python3.10", "software-proper"));
+        assert!(!m.matches_script("python3.10", "python3"));
+        assert!(!m.matches_script("python3.10", ""));
+        assert!(!m.matches_script("dash", "code"), "shell launchers aren't the app");
     }
 
     #[test]

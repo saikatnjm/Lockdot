@@ -126,7 +126,7 @@ impl ksni::Tray for LockTray {
         items.push(MenuItem::Separator);
         items.push(
             StandardItem {
-                label: "Quit Lockdot…".into(),
+                label: "Quit (apps stay locked)".into(),
                 activate: Box::new(|t: &mut Self| {
                     let _ = t.tx.send(Msg::Tray(TrayCmd::Quit));
                 }),

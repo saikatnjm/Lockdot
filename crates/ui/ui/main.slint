@@ -2,7 +2,7 @@
 import { Theme } from "theme.slint";
 import { Ui, AppItem } from "state.slint";
 import { Icon, Button, Card, CodeBox, CopyBlock, SelectableText, Toggle, AppIcon, LinkText, Row, Divider, SectionTitle, Segmented, Chip } from "widgets.slint";
-import { SetupView, GateView, EntryPanel, AppList } from "setup.slint";
+import { SetupView, GateView, EntryPanel, AppList, SectionPicker } from "setup.slint";
 import { LineEdit, ScrollView, Palette } from "std-widgets.slint";
 
 component StatusCard inherits Rectangle {
@@ -52,14 +52,14 @@ component StatusCard inherits Rectangle {
         }
         // On "Protection is on" the button only shows while a locked app is
         // open and unlocked, so it always does something you can see.
-        if Ui.status-kind != 0 || Ui.unlocked-count > 0: Rectangle {
+        if Ui.status-kind != 0 || Ui.unlocked-count > 0 || Ui.waiting-count > 0: Rectangle {
             y: (parent.height - self.height) / 2;
             height: 36px;
             width: lbl.preferred-width + 24px;
             border-radius: 18px;
             background: sta.has-hover ? root.fg.with-alpha(0.25) : root.fg.with-alpha(0.16);
             lbl := Text {
-                text: Ui.status-kind == 0 ? "Lock them now" : Ui.status-kind == 1 ? "Resume" : "Turn on";
+                text: Ui.status-kind == 0 ? (Ui.unlocked-count > 0 ? "Lock them now" : "Unlock") : Ui.status-kind == 1 ? "Resume" : "Turn on";
                 color: root.fg;
                 font-size: 13px;
                 font-weight: 700;
@@ -67,7 +67,9 @@ component StatusCard inherits Rectangle {
             sta := TouchArea {
                 mouse-cursor: pointer;
                 clicked => {
-                    if (Ui.status-kind == 0) {
+                    if (Ui.status-kind == 0 && Ui.unlocked-count == 0) {
+                        Ui.show-waiting();
+                    } else if (Ui.status-kind == 0) {
                         Ui.shield-pulse = true;
                         Ui.lock-all();
                     } else if (Ui.status-kind == 1) {
@@ -129,6 +131,7 @@ component AppsTab inherits VerticalLayout {
         text <=> Ui.search;
         edited(t) => { Ui.search-changed(t); }
     }
+    SectionPicker { }
     Card {
         vertical-stretch: 1;
         AppList {
@@ -261,7 +264,7 @@ component SecurityTab inherits ScrollView {
                     tappable: true;
                     tapped => { tg5.flip(); }
                     title: "Ask for PIN to open Lockdot";
-                    subtitle: "Also needed to pause or quit";
+                    subtitle: "Also needed to pause or turn protection off";
                     has-icon: true;
                     icon: @image-url("icons/shield.svg");
                     tg5 := Toggle {
@@ -403,7 +406,7 @@ component SecurityTab inherits ScrollView {
 
         Rectangle { height: 4px; }
         Button {
-            text: "Quit Lockdot";
+            text: "Turn protection off";
             danger: true;
             has-icon: true;
             icon: @image-url("icons/power.svg");

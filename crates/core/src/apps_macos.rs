@@ -41,7 +41,13 @@ fn read_bundle(app: &Path) -> Option<DiscoveredApp> {
         .unwrap_or_else(|| app.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default());
     let exe = app.join("Contents/MacOS").join(&exec);
     let icon = get("CFBundleIconFile").and_then(|f| icon_png(app, &f, &id));
+    let terminal = ["com.apple.Terminal", "com.googlecode.iterm2", "org.alacritty", "net.kovidgoyal.kitty", "com.github.wez.wezterm", "com.mitchellh.ghostty"]
+        .contains(&id.as_str());
+    let system = terminal
+        || app.starts_with("/System/Applications/Utilities")
+        || ["com.apple.systempreferences", "com.apple.AppStore"].contains(&id.as_str());
     Some(DiscoveredApp {
+        system,
         id,
         name,
         icon,
@@ -50,6 +56,7 @@ fn read_bundle(app: &Path) -> Option<DiscoveredApp> {
             exe_names: vec![],
             cgroup_tags: vec![],
             bundle_prefix: Some(format!("{}/Contents/", app.to_string_lossy())),
+            terminal,
         },
     })
 }

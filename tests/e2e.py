@@ -293,7 +293,54 @@ pin_length = 4
         check("apps run while paused", a4.running())
         r = rpc(sock, {"t": "pause", "secret": "", "minutes": 0})
         check("resume needs no PIN", r and r.get("ok") is True)
+        check("an app opened during the pause locks when it ends", wait_for(a4.frozen, 3))
         a4.kill()
+
+        # 7b. Turning a lock on locks an app that is already open, at once; turning
+        # it off frees it. Nothing is closed.
+        action("wait")
+        cfg_file = os.path.join(env["LOCKDOT_CONFIG_DIR"], "config.toml")
+        with open(cfg_file) as fh:
+            locked_cfg = fh.read()
+        def set_locked(on):
+            with open(cfg_file, "w") as fh:
+                fh.write(locked_cfg if on else locked_cfg.replace('apps = ["fakeapp"]', "apps = []"))
+            rpc(sock, {"t": "reload"})
+        set_locked(False)
+        b1, b2 = app(), app()
+        time.sleep(1.0)
+        check("apps with no lock run", b1.running() and b2.running())
+        check("and aren't listed as unlocked", rpc(sock, {"t": "status"})["unlocked"] == [])
+        before = last_prompt()
+        t0 = time.time()
+        set_locked(True)
+        check("turning a lock on freezes the open app at once", b1.frozen() and b2.frozen() and time.time() - t0 < 1.5)
+        time.sleep(1.0)
+        if sys.platform != "darwin":  # macOS can't tell when you go back to it
+            check("without a lock screen until you go back to it", last_prompt() == before)
+        check("it is listed as waiting", rpc(sock, {"t": "status"})["waiting"] == ["Fake App"])
+        rpc(sock, {"t": "reload"})
+        rpc(sock, {"t": "show_waiting"})
+        check("Unlock shows one lock screen for all its copies", wait_for(lambda: last_prompt() != before, 4))
+        set_locked(False)
+        check("turning the lock off frees it", wait_for(lambda: b1.running() and b2.running(), 4))
+        before = last_prompt()
+        set_locked(True)
+        rpc(sock, {"t": "show_waiting"})
+        wait_for(lambda: last_prompt() != before, 4)
+        r = rpc(sock, {"t": "verify", "prompt": last_prompt(), "secret": "2468"})
+        check("the PIN opens it again", r and r.get("ok") is True and wait_for(lambda: b1.running() and b2.running(), 4))
+        rpc(sock, {"t": "reload"})
+        check("saving other settings leaves an unlocked app open", b1.running() and b2.running())
+        if not WIN:
+            # Killed by a signal (not the PIN): the exit code asks systemd or
+            # launchd to start it again, and a new start locks open apps.
+            eng.terminate()
+            check("a killed engine asks to be restarted", eng.wait(timeout=8) == 143)
+            eng = subprocess.Popen([engine], env=env, stderr=open(os.path.join(log_dir, "engine2.log"), "w"))
+            check("a restarted engine locks open apps", wait_for(lambda: b1.frozen() and b2.frozen(), 6))
+        b1.kill(); b2.kill()
+        time.sleep(2.8)
 
         # 8. Profiles: Guest needs no PIN, leaving Guest does.
         r = rpc(sock, {"t": "set_profile", "name": "Guest", "secret": None})
@@ -327,7 +374,7 @@ pin_length = 4
             eng.wait(timeout=8)
         except subprocess.TimeoutExpired:
             pass
-        check("engine exits after quit", eng.poll() is not None)
+        check("engine exits after quit, and says not to restart it", eng.poll() == 0)
         check("engine stop un-freezes apps", wait_for(a5.running, 4))
         check("clean stop removes tamper marker", not os.path.exists(os.path.join(env["LOCKDOT_DATA_DIR"], "engine.running")))
     finally:

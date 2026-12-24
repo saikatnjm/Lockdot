@@ -73,6 +73,9 @@ export global Ui {
     // Apps
     in-out property <[AppItem]> apps;
     in-out property <string> search;
+    // 0 = Other apps, 1 = System (settings, terminal, files...).
+    in-out property <int> app-section: 0;
+    in-out property <[string]> app-sections: ["Other apps", "System"];
     in-out property <int> locked-count;
     in-out property <bool> apps-loading: true;
 
@@ -148,6 +151,10 @@ export global Ui {
     in-out property <bool> shield-pulse;
     // Locked apps that are open and unlocked right now.
     in-out property <int> unlocked-count;
+    // Frozen apps whose lock screen was closed without unlocking.
+    in-out property <int> waiting-count;
+    callback show-waiting();
+    callback section-changed();
     // Flip every switch in a section (only the apps shown, if searching).
     callback apps-set-all(bool);
     callback setting-bool(string, bool);

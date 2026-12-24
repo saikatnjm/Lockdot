@@ -2,13 +2,18 @@
 Description=Lockdot protection engine
 After=graphical-session.target
 PartOf=graphical-session.target
+StartLimitIntervalSec=60
+StartLimitBurst=60
 
 [Service]
 Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
 ExecStart=/usr/bin/env lockdotd
-Restart=on-failure
-RestartSec=1
-Nice=5
+# Always back within half a second, also when somebody kills it. Only turning
+# protection off with the PIN (exit code 0) keeps it stopped.
+Restart=always
+RestartPreventExitStatus=0
+SuccessExitStatus=143
+RestartSec=500ms
 
 [Install]
 WantedBy=graphical-session.target

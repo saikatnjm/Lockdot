@@ -15,11 +15,12 @@ SCREENS = [
         (330, 176, "Profiles: Personal, Work, Guest", "Each profile is its own list of locked apps. Tap one to switch. "
                                                       "<b>Guest</b> locks every app from every profile at once: use it before you hand your computer to someone. "
                                                       "Going into Guest needs no PIN; leaving it does."),
-        (420, 250, "Search apps", "Type part of a name to find an app quickly."),
-        (345, 296, "Unlock all", "Unlocks every app in the Locked list (only the apps shown, if you searched)."),
-        (360, 340, "Switch", "Turn the lock on or off for one app. Locked apps move to the top list."),
-        (175, 333, "Tap an app's name", "Opens that app's own settings (next screen)."),
-        (360, 464, "Lock all", "Locks every app in the Not locked list at once (only the apps shown, if you searched)."),
+        (420, 262, "Search apps", "Type part of a name to find an app quickly. It looks in both sections."),
+        (300, 305, "Other apps and System", "Two sections. <b>System</b> holds Settings, Terminal, Files, software tools and the like."),
+        (345, 351, "Unlock all", "Unlocks every app in the Locked list (only the apps shown, if you searched)."),
+        (365, 394, "Switch", "Turn the lock on or off for one app. An app that is already open locks at once and asks for your PIN when you go back to it (on macOS, right away). Locked apps move to the top list."),
+        (185, 386, "Tap an app's name", "Opens that app's own settings (next screen)."),
+        (360, 516, "Lock all", "Locks every app in the Not locked list at once (only the apps shown, if you searched)."),
     ]),
     dict(id="app-settings", title="One app's settings", img="app-detail", items=[
         (360, 460, "Lock this app", "Same as the switch in the list."),
@@ -51,19 +52,19 @@ SCREENS = [
         (300, 650, "Close instead of freezing", "When an open app is locked again, close it rather than pause it."),
     ]),
     dict(id="protection", title="Security: protection", img="security-2", items=[
-        (300, 332, "Ask for PIN to open Lockdot", "Nobody can open these settings, pause or quit Lockdot without your PIN."),
+        (300, 332, "Ask for PIN to open Lockdot", "Nobody can open these settings, pause protection or turn it off without your PIN."),
         (300, 392, "Wrong tries before a waiting time", "After 3, 5 or 10 wrong tries the lock screen makes you wait 30 seconds, then longer each time."),
         (300, 492, "Intruder photo", "Takes a webcam photo when that happens. Photos stay on this computer and show in Activity."),
         (300, 550, "Decoy screen", "Locked apps first look frozen (see above)."),
-        (300, 618, "Start when I log in", "Protection turns on by itself every time you log in."),
+        (300, 618, "Start when I log in", "Protection turns on by itself every time you log in, so a restart never leaves your apps open."),
         (240, 660, "Pause protection", "Everything unlocks for 15 minutes or an hour, then locks again by itself. <b>Resume</b> on the green card ends it early."),
         (300, 726, "Strict mode (Linux)", "Optional: blocks locked apps before they even start. <b>Turn on</b> shows the one command to run in a terminal: <code>sudo lockdot-helper install</code>."),
     ]),
-    dict(id="more", title="Security: shortcut, look, quit", img="security-3", items=[
-        (300, 524, "Keyboard shortcut", "<b>Add</b> sets Ctrl+Alt+K (GNOME) to lock your unlocked apps again, from anywhere. "
+    dict(id="more", title="Security: shortcut, look, turn off", img="security-3", items=[
+        (345, 516, "Keyboard shortcut", "<b>Add</b> sets Ctrl+Alt+K (GNOME) to lock your unlocked apps again, from anywhere. "
                                            "On other desktops, Windows and macOS it shows the command to copy into your keyboard settings."),
         (300, 630, "Appearance", "System follows your computer's light or dark mode. Or pick Light or Dark."),
-        (300, 708, "Quit Lockdot", "Stops protection completely until you turn it on again. Asks for your PIN. Closing the window does <b>not</b> stop protection."),
+        (300, 708, "Turn protection off", "Stops protection until you log in again or turn it on here. Asks for your PIN. Closing the window, or Quit in the top bar, does <b>not</b> stop protection."),
     ]),
     dict(id="activity", title="Activity", img="activity", items=[
         (330, 300, "What happened", "Unlocks, wrong tries, waiting times, profile changes, locks turned on or off, and if Lockdot was stopped. It never leaves your computer."),
@@ -82,4 +83,4 @@ SCREENS = [
 
 TRAY = ("The top-bar icon", "While protection is on, Lockdot shows an icon in the top bar (on GNOME this needs the AppIndicator extension). "
         "Its menu: <b>Open Lockdot</b>, <b>Lock again now</b> (lock the apps you unlocked), <b>Unlock waiting apps</b>, "
-        "<b>Guest mode</b> on or off, and <b>Quit Lockdot…</b> (asks for your PIN).")
+        "<b>Guest mode</b> on or off, and <b>Quit</b>, which closes the window and the icon while your apps stay locked. Open Lockdot to bring the icon back.")

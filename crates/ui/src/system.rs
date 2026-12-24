@@ -78,9 +78,11 @@ pub fn start_engine() -> Result<(), String> {
         }
         false
     };
+    // An update may have brought new service rules: load them first.
     #[cfg(target_os = "linux")]
     if !sandbox()
         && systemd_unit_available()
+        && quiet(Command::new("systemctl").args(["--user", "daemon-reload"])).status().is_ok()
         && quiet(Command::new("systemctl").args(["--user", "start", "lockdotd.service"])).status().is_ok_and(|s| s.success())
         && answers(Duration::from_secs(3))
     {
@@ -120,6 +122,18 @@ pub fn start_engine() -> Result<(), String> {
     // Leave it running (or still starting); collect it when it exits.
     std::thread::spawn(move || child.wait());
     Ok(())
+}
+
+/// After protection was turned off with the PIN: on macOS, keep launchd from
+/// starting the engine again before the next login.
+pub fn engine_stopped() {
+    #[cfg(target_os = "macos")]
+    if !sandbox()
+        && let Some(home) = dirs::home_dir()
+    {
+        let plist = home.join("Library/LaunchAgents/io.github.saikatnjm.lockdotd.plist");
+        let _ = quiet(Command::new("launchctl").arg("unload").arg(&plist)).status();
+    }
 }
 
 /// Restart the engine so a freshly installed version takes over.
@@ -241,7 +255,7 @@ pub fn set_autostart(on: bool) -> Result<(), String> {
 <key>Label</key><string>io.github.saikatnjm.lockdotd</string>
 <key>ProgramArguments</key><array><string>{path}</string></array>
 <key>RunAtLoad</key><true/>
-<key>KeepAlive</key><true/>
+<key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
 <key>ProcessType</key><string>Background</string>
 </dict></plist>
 "#
